@@ -603,6 +603,7 @@ func (s *Server) ensureSessionPlan(lang string) {
 		return
 	}
 	available := planTypes(langQuestionTypes(lang, s.Config), s.AI() != nil, s.HasPronounce(), s.HasASR())
+	available = s.servableTypes(lang, available)
 	s.sessionBudget.ensurePlan(s.Config.App.DailyTarget, budget, s.sessionBudget.getTypeWeights(), available)
 }
 

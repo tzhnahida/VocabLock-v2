@@ -74,6 +74,49 @@ func planTypes(types []engine.QuestionType, hasAI, hasPron, hasASR bool) []engin
 	return out
 }
 
+// servableTypes trims the plan's type pool to what today's cards can actually
+// answer. planTypes() only knows whether a provider exists, so with AI wired it
+// keeps reading_comp/listening in the mix — but typesForWord() drops those for
+// a word still in the recognition stage (repetitions < 4 or interval <= 14).
+// Planning quota there reserved questions no card could serve, which used to
+// end a session at 9/12 with seven due words waiting. Grammar points are
+// AI-generated in whichever AI type the plan picked, so one due point keeps the
+// whole AI set servable.
+func (s *Server) servableTypes(lang string, available []engine.QuestionType) []engine.QuestionType {
+	if s.DB == nil || len(available) == 0 {
+		return available
+	}
+	words, err := s.DB.GetReviewWords(lang, 200)
+	if err != nil {
+		return available
+	}
+	if fresh, err := s.DB.GetStudyWords(lang, 200); err == nil {
+		words = append(words, fresh...)
+	}
+	out := make([]engine.QuestionType, 0, len(available))
+	seen := make(map[engine.QuestionType]bool, len(available))
+	for _, word := range words {
+		for _, t := range typesForWord(word, available) {
+			if !seen[t] {
+				seen[t] = true
+				out = append(out, t)
+			}
+		}
+	}
+	if points, err := s.DB.GetReviewGrammarPoints(lang, 20); err == nil && len(points) > 0 {
+		for _, t := range available {
+			if !seen[t] {
+				seen[t] = true
+				out = append(out, t)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return available
+	}
+	return out
+}
+
 func (s *Server) handleQuizProgress(w http.ResponseWriter, r *http.Request) {
 	if s.Mock {
 		mock.HandleQuizProgress(w, r)
