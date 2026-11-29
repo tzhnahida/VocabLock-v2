@@ -659,6 +659,24 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if chosen == "" {
+					// The plan's remaining quota can sit in question types this
+					// word cannot answer (e.g. spelling/listening quota stranded
+					// on an early-stage word), which used to end the session
+					// early — 9/12 with seven due words still waiting. The plan
+					// length is the contract: while it is not used up, serve the
+					// cheapest type the word can actually answer.
+					if served, planned := s.sessionBudget.servedCount(), s.sessionBudget.plannedQuestions(); planned > 0 && served < planned {
+						for _, t := range typesForWord(word, stageTypes) {
+							if chosen == "" || engine.TimeWeights[string(t)] < engine.TimeWeights[string(chosen)] {
+								chosen = t
+							}
+						}
+						if chosen != "" {
+							log.Debug("quiz", "quota stranded for %s at %d/%d; serving %s instead", qType, served, planned, chosen)
+						}
+					}
+				}
+				if chosen == "" {
 					writeJSON(w, map[string]interface{}{
 						"completed":         true,
 						"message":           "Session plan reached — review the rest tomorrow, or continue deliberately",

@@ -770,6 +770,14 @@ func (b *sessionBudget) plannedQuestions() int {
 	return b.planTotal
 }
 
+// servedCount reports how many questions today's plan has already served.
+func (b *sessionBudget) servedCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.rolloverLocked()
+	return b.totalCount
+}
+
 func (b *sessionBudget) setForceContinue(v bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
