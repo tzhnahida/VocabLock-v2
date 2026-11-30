@@ -224,7 +224,15 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
           }, 1500)
           return
         }
-        if (started.daily_completed) return setPhase('done')
+        if (started.daily_completed) {
+          setPhase('done')
+          // The last answer of the day can end the session without the client
+          // ever calling complete (app closed early, or the daily cap hit).
+          // Completing here also pulls tomorrow's batch of new words, so the
+          // next study card set is never empty.
+          void completeSession().catch((err) => console.error('[quiz] complete failed', err))
+          return
+        }
         if (started.empty) return setPhase('empty')
         // Study-before-test: show the session's new words before asking.
         try {

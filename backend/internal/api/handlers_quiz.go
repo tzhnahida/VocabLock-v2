@@ -1446,6 +1446,34 @@ func (s *Server) handleQuizComplete(w http.ResponseWriter, r *http.Request) {
 		s.autoTune(lang)
 	}
 
+	// Seed the next session: once today's new words have all been taught,
+	// pull the next batch so tomorrow's study cards are not empty. The same
+	// logic lives in handleQuizSummarize, but that endpoint is not on the UI
+	// path (quizApi.summarizeSession is never called), so without this the
+	// pool stops growing and every session becomes pure review.
+	if s.Config.App.AutoExpandWords && s.AI() != nil {
+		nw, _, _, _, countsErr := s.DB.SessionCounts(lang)
+		if countsErr == nil && nw == 0 {
+			count := s.Config.App.ExpandBatchSize
+			if count <= 0 {
+				count = 10
+			}
+			if s.tryStartExpanding() {
+				log.Debug("quiz", "complete: expanding %d new words for the next session", count)
+				go func() {
+					defer s.stopExpanding()
+					v, p, expandErr := s.expandWords(context.Background(), lang, count, "next session")
+					if expandErr != nil {
+						log.Error("quiz", "complete expansion: %v", expandErr)
+						return
+					}
+					log.Info("quiz", "complete expansion: %d verified + %d pending", v, p)
+					go s.fillMissingDetails(lang)
+				}()
+			}
+		}
+	}
+
 	writeJSON(w, map[string]interface{}{
 		"completed":        targetMet,
 		"daily_target_met": targetMet,
