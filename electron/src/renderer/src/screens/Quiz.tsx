@@ -390,11 +390,14 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
   }, [question?.id])
 
   // Correct answers advance on their own; wrong answers wait for the learner.
+  // A clicked option gets a longer pause: the picking option is painted green
+  // only in the feedback state, and 350 ms is too short to see it.
   useEffect(() => {
     if (phase !== 'feedback' || !result?.correct) return
-    const timer = window.setTimeout(() => void loadNext(), 350)
+    const delay = answer ? 350 : 1100
+    const timer = window.setTimeout(() => void loadNext(), delay)
     return () => window.clearTimeout(timer)
-  }, [phase, result, loadNext])
+  }, [phase, result, answer, loadNext])
 
   const effectiveTarget = sessionTarget > 0 ? sessionTarget : dash.dailyTarget
   const completed = Math.max(answered, Math.min(dash.reviewedToday, effectiveTarget))
@@ -721,8 +724,11 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
           <div className="opts">
             {options.map((opt, i) => {
               const answered = phase === 'feedback'
-              const isCorrect = answered && result?.correct === true && answer === opt
-              const isWrongPick = answered && answer === opt && result?.correct === false
+              // Option clicks only fill `picked` (typed answers fill `answer`),
+              // so the verdict must compare against whichever the learner used.
+              const chosen = answer || picked
+              const isCorrect = answered && result?.correct === true && chosen === opt
+              const isWrongPick = answered && chosen === opt && result?.correct === false
               const showRight = answered && result?.correct === false && result.expected_answer === opt
               // The click is painted before the verdict arrives so the option
               // never looks inert while the request is in flight.
@@ -787,9 +793,13 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
                   朗读参考句
                 </button>
               ) : null}
-              {answer ? (
+              {answer || picked ? (
                 <div className="l2">
-                  {lang === 'zh' ? `你选择了：${answer}` : lang === 'ja' ? `選んだ答え：${answer}` : `Your answer: ${answer}`}
+                  {lang === 'zh'
+                    ? `你选择了：${answer || picked}`
+                    : lang === 'ja'
+                      ? `選んだ答え：${answer || picked}`
+                      : `Your answer: ${answer || picked}`}
                 </div>
               ) : null}
               {!result.correct && result.expected_answer ? (

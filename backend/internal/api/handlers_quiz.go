@@ -1884,12 +1884,12 @@ func expectedAnswers(qType string, w *db.Word) []string {
 		return dedupNonEmpty(w.Word, w.Reading)
 	case engine.TypePronounce, engine.TypeReadWord, engine.TypeReadSentence:
 		return nonEmpty(w.Reading)
-	case engine.TypeMeaning:
-		return nonEmpty(displayMeaning(w))
-	case engine.TypeListening:
-		return nonEmpty(w.Meaning)
+	// Every remaining type is answered with the word's meaning, and the options
+	// are rendered from displayMeaning(). Grading the raw dictionary sense
+	// marked a correct pick wrong whenever the dictionary carried an English
+	// gloss ("river") while the localized option read "河流、河".
 	default:
-		return nonEmpty(w.Meaning)
+		return nonEmpty(displayMeaning(w))
 	}
 }
 
