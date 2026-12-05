@@ -419,6 +419,8 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 
 // earlyTypes keeps the first minutes to recognition only. Sentence production
 // (grammar, fill, reading_comp, dialogue) waits until the learner is warmed up.
+// Typed answers are excluded for a new word as well: they need a Japanese IME,
+// and typing kana for a word that was just met tests the keyboard, not memory.
 func typesForWord(word *db.Word, available []engine.QuestionType) []engine.QuestionType {
 	out := make([]engine.QuestionType, 0, len(available))
 	for _, t := range available {
@@ -429,6 +431,11 @@ func typesForWord(word *db.Word, available []engine.QuestionType) []engine.Quest
 		switch t {
 		case engine.TypeReadSentence, engine.TypeListening, engine.TypeReadingComp,
 			engine.TypeDialogueWrite, engine.TypeDialogueSpeak:
+			if word.Repetitions < 4 || word.Interval <= 14 {
+				continue
+			}
+		case engine.TypeFill, engine.TypeSpelling, engine.TypeReadWord, engine.TypeMeaning:
+			// These all ask the learner to type Japanese.
 			if word.Repetitions < 4 || word.Interval <= 14 {
 				continue
 			}

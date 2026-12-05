@@ -254,8 +254,13 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
               return
             }
             setStudyIdx(startIdx)
-            const questions = (started.new_words ?? 0) + (started.review_words ?? 0) + (started.new_grammar ?? 0) + (started.review_grammar ?? 0)
-            setIntro({ words: preview.cards.length, questions: Math.max(questions, preview.cards.length), minutes: Math.max(1, Math.round(Math.max(questions, preview.cards.length) * 0.75)) })
+            // The intro must describe the session that will actually run, not
+            // the size of the review pool: planned_questions is the plan cap,
+            // and daily_target matches the same target when the plan is still
+            // being built. Only the last resort falls back to the pool size.
+            const pool = (started.new_words ?? 0) + (started.review_words ?? 0) + (started.new_grammar ?? 0) + (started.review_grammar ?? 0)
+            const questions = target > 0 ? target : pool
+            setIntro({ words: preview.cards.length, questions, minutes: Math.max(1, Math.round(questions * 0.75)) })
             setPhase('intro')
             return
           }
