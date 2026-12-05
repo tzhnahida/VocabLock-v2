@@ -434,8 +434,11 @@ func typesForWord(word *db.Word, available []engine.QuestionType) []engine.Quest
 			if word.Repetitions < 4 || word.Interval <= 14 {
 				continue
 			}
-		case engine.TypeFill, engine.TypeSpelling, engine.TypeReadWord, engine.TypeMeaning:
-			// These all ask the learner to type Japanese.
+		case engine.TypeFill, engine.TypeSpelling, engine.TypeMeaning, engine.TypePronounce:
+			// Typed answers: fill/spelling/meaning ask for Japanese text and
+			// pronounce asks for the reading typed in kana — all of them need a
+			// Japanese IME, which is the wrong test for a word just read once.
+			// read_word stays: it is answered by speaking.
 			if word.Repetitions < 4 || word.Interval <= 14 {
 				continue
 			}

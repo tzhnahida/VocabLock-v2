@@ -14,9 +14,9 @@ func TestTypesForWordKeepsTypedAnswersAwayFromNewWords(t *testing.T) {
 	}
 	fresh := &db.Word{Repetitions: 0, Interval: 0}
 	got := typesForWord(fresh, available)
-	want := map[engine.QuestionType]bool{engine.TypeChoice: true, engine.TypePronounce: true}
+	want := map[engine.QuestionType]bool{engine.TypeChoice: true, engine.TypeReadWord: true}
 	if len(got) != len(want) {
-		t.Fatalf("new word types = %v, want only choice and pronounce", got)
+		t.Fatalf("new word types = %v, want only choice and read_word", got)
 	}
 	for _, qt := range got {
 		if !want[qt] {

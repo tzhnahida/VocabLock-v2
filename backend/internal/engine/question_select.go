@@ -16,11 +16,12 @@ import (
 var tierTypes = map[int][]QuestionType{
 	// Old Flutter design: recognition + shadowing from the first encounter.
 	// Production (fill/spelling) starts at tier 2.
-	// A word that was just met is asked by recognition only: choice and
-	// shadowing need no keyboard, while meaning/read_word/fill/spelling all
-	// require a Japanese IME, which tests typing rather than memory.
-	0: {TypeChoice, TypePronounce},
-	1: {TypeChoice, TypePronounce},
+	// A word that was just met is asked by recognition and by reading aloud:
+	// neither needs the keyboard. Typing the reading (pronounce), the meaning,
+	// the blank or the spelling all go through a Japanese IME, which tests the
+	// input method rather than the memory. read_word is gated by ASR.
+	0: {TypeChoice, TypeReadWord},
+	1: {TypeChoice, TypeReadWord},
 	2: {TypeFill, TypePronounce, TypeMeaning, TypeSpelling, TypeReadWord, TypeDialogueWrite},
 	3: {TypePronounce, TypeMeaning, TypeSpelling, TypeReadWord, TypeListening, TypeGrammar, TypeReadSentence, TypeReadingComp, TypeDialogueWrite, TypeDialogueSpeak},
 }

@@ -6,13 +6,14 @@ import (
 )
 
 func TestSelectQuestionType_NewWord(t *testing.T) {
-	// New words get recognition only: production types wait for a review.
-	// Include meaning so the sampler has two valid candidates.
-	types := []QuestionType{TypeChoice, TypeMeaning, TypeFill, TypePronounce, TypeSpelling, TypeListening, TypeReadingComp, TypeGrammar}
-	tier0 := map[QuestionType]bool{TypeChoice: true, TypeMeaning: true, TypePronounce: true, TypeReadWord: true}
+	// A word met for the first time is asked by recognition or by reading it
+	// aloud: typed answers wait until the word has a review history.
+	// Include read_word so the sampler has two valid candidates.
+	types := []QuestionType{TypeChoice, TypeReadWord, TypeMeaning, TypeFill, TypePronounce, TypeSpelling, TypeListening, TypeReadingComp, TypeGrammar}
+	tier0 := map[QuestionType]bool{TypeChoice: true, TypeReadWord: true}
 	seen := make(map[QuestionType]int)
 	for i := 0; i < 50; i++ {
-		qt := SelectQuestionType(nil, 2.5, 0, 0, types, true, false, false)
+		qt := SelectQuestionType(nil, 2.5, 0, 0, types, true, true, false)
 		seen[qt]++
 		if !tier0[qt] {
 			t.Errorf("new word got %s — not a tier-0 type", qt)
@@ -125,13 +126,14 @@ func TestSelectQuestionType_RespectsAvailableTypes(t *testing.T) {
 	now := time.Now()
 	next := now.AddDate(0, 0, 1) // tier 1
 
-	// Pronounce IS a tier-1 type, so it should be returned directly.
-	types := []QuestionType{TypePronounce}
+	// read_word is a tier-1 type that only needs a pronunciation provider, so
+	// it should be returned directly instead of falling back to choice.
+	types := []QuestionType{TypeReadWord}
 
 	for i := 0; i < 20; i++ {
-		qt := SelectQuestionType(&next, 2.5, 1, 0, types, false, false, false)
-		if qt != TypePronounce {
-			t.Errorf("pronounce is tier 1, should be returned, got %s", qt)
+		qt := SelectQuestionType(&next, 2.5, 1, 0, types, false, true, false)
+		if qt != TypeReadWord {
+			t.Errorf("read_word is tier 1 with a pronounce provider, should be returned, got %s", qt)
 		}
 	}
 }
