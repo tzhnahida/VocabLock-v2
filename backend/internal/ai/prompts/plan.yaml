@@ -19,13 +19,12 @@ system: |
   - "medical" = patient communication, terminology
   - "custom" = user-specified (include the custom description)
 
-  A student may NOT know their direction. If the data suggests no clear direction yet (all words are general, no domain pattern), include a "direction_question" to ask the student.
+  Direction is chosen during onboarding and is supplied by the app. Do NOT ask the student any question here; infer or refine the direction silently from the profile and data.
 
   Output JSON:
   {
     "direction": "general",
     "direction_confidence": 0.8,
-    "direction_question": "",
     "tomorrow": {
       "word_count": 0,
       "question_type_ratio": {
@@ -49,8 +48,8 @@ system: |
   }
 
   Rules:
-  - direction_confidence: 0.0-1.0. If < 0.5, provide a direction_question to ask the student.
-  - direction_question: a friendly question in {{.ExplanationLang}} asking what kind of {{.Language}} the student wants to learn. E.g. "What kind of {{.Language}} do you want to learn — everyday conversation, or for work?" Only set if confidence < 0.5.
+  - direction_confidence: 0.0-1.0, internal confidence only.
+  - Never ask the student a question. Direction onboarding already happened; this prompt is only for daily planning.
   - question_type_ratio: percentages must sum to 100.
   - grammar_focus: be specific based on weak points. Max 3 items.
   - domain_words: words that are characteristic of the chosen direction. These help the word expansion AI pick relevant vocabulary.

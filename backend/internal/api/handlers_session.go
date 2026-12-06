@@ -390,6 +390,11 @@ func (s *Server) runPlan(ctx context.Context, lang, stats string, summary map[st
 		return nil, fmt.Errorf("parse AI response: %w", err)
 	}
 
+	// Direction is an onboarding concern. A daily plan must never carry a
+	// question back to the student, even if an older prompt/cached model
+	// response still includes one.
+	delete(result, "direction_question")
+
 	// Store the plan
 	direction := "general"
 	if d, ok := result["direction"].(string); ok {

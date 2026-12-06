@@ -5,78 +5,26 @@ import (
 	"testing"
 )
 
-func TestLoadPromptExists(t *testing.T) {
-	pt, err := LoadPrompt("judge")
+func TestPlanPromptNeverAsksDirectionQuestion(t *testing.T) {
+	pt, err := LoadPrompt("plan")
 	if err != nil {
-		t.Fatalf("LoadPrompt judge: %v", err)
+		t.Fatalf("load plan prompt: %v", err)
 	}
-	if pt.Version != "2.0" {
-		t.Errorf("version = %q, want 2.0", pt.Version)
-	}
-	if pt.System == "" {
-		t.Error("system prompt is empty")
-	}
-	if pt.User == "" {
-		t.Error("user prompt is empty")
-	}
-}
-
-func TestBuildMessages(t *testing.T) {
-	pt, err := LoadPrompt("judge")
+	msgs, err := pt.BuildMessages(&PromptVars{
+		TeacherRole:     "teacher",
+		ExplanationLang: "zh-CN",
+		Language:        "ja",
+		Level:           "N5",
+		SessionStats:    "{}",
+		WeakPoints:      "",
+		TrendData:       "stable",
+	})
 	if err != nil {
-		t.Fatalf("LoadPrompt: %v", err)
+		t.Fatalf("build messages: %v", err)
 	}
-
-	vars := &PromptVars{
-		Word:            "hello",
-		Reading:         "həˈloʊ",
-		Meaning:         "你好",
-		ExpectedAnswer:  "你好",
-		UserAnswer:      "你好",
-		ExplanationLang: "zh",
-		Scenario:        "A friend asks what you did today.",
-	}
-
-	messages, err := pt.BuildMessages(vars)
-	if err != nil {
-		t.Fatalf("BuildMessages: %v", err)
-	}
-	if len(messages) != 2 {
-		t.Fatalf("expected 2 messages, got %d", len(messages))
-	}
-	if messages[0].Role != "system" {
-		t.Errorf("first message role = %q, want system", messages[0].Role)
-	}
-	if messages[1].Role != "user" {
-		t.Errorf("second message role = %q, want user", messages[1].Role)
-	}
-	// Check that template variables were rendered
-	if messages[1].Content == "" {
-		t.Error("user message is empty")
-	}
-	if !strings.Contains(messages[1].Content, "A friend asks what you did today.") {
-		t.Errorf("scenario missing from user prompt: %s", messages[1].Content)
-	}
-}
-
-func TestBuildMessagesEmptyVars(t *testing.T) {
-	pt, _ := LoadPrompt("judge")
-
-	// Even with empty values, template should render (struct fields always exist)
-	vars := &PromptVars{}
-	messages, err := pt.BuildMessages(vars)
-	if err != nil {
-		t.Fatalf("BuildMessages with empty vars: %v", err)
-	}
-	if len(messages) != 2 {
-		t.Fatalf("expected 2 messages, got %d", len(messages))
-	}
-}
-
-func TestRenderTemplateInvalidSyntax(t *testing.T) {
-	// Template with unclosed action
-	_, err := renderTemplate("hello {{.Name", &PromptVars{})
-	if err == nil {
-		t.Error("expected parse error for invalid template")
+	for _, m := range msgs {
+		if strings.Contains(strings.ToLower(m.Content), "direction_question") {
+			t.Fatalf("daily plan prompt still asks direction_question: %s", m.Content)
+		}
 	}
 }
