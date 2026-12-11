@@ -45,6 +45,51 @@ func (s *Server) handleGrammarPointsList(w http.ResponseWriter, r *http.Request)
 	})
 }
 
+// handleGrammarPointsExpand asks the AI to add grammar points for the active
+// language. The library uses this as a retry when the vault has words but no
+// grammar (older vaults were bootstrapped before grammar generation existed).
+func (s *Server) handleGrammarPointsExpand(w http.ResponseWriter, r *http.Request) {
+	if s.Mock {
+		writeError(w, 503, "AI expansion is unavailable in mock mode")
+		return
+	}
+	if s.DB == nil {
+		writeError(w, 500, "database not available")
+		return
+	}
+	lang := s.Config.App.ActiveLang
+	if lang == "" {
+		writeError(w, 400, "no active language")
+		return
+	}
+	if s.AI() == nil {
+		writeError(w, 503, "AI is not configured")
+		return
+	}
+	if s.Config == nil || !langHasGrammarType(lang, s.Config) {
+		writeError(w, 400, "grammar is not enabled for this language")
+		return
+	}
+	count, _ := strconv.Atoi(r.URL.Query().Get("count"))
+	if count <= 0 || count > 5 {
+		count = 3
+	}
+	if !s.startGrammarExpansion(lang, count, false) {
+		w.WriteHeader(202)
+		writeJSON(w, map[string]interface{}{
+			"started": false,
+			"reason":  "grammar expansion is already running",
+		})
+		return
+	}
+	log.Info("grammar", "expansion requested: lang=%s count=%d", lang, count)
+	w.WriteHeader(202)
+	writeJSON(w, map[string]interface{}{
+		"started": true,
+		"count":   count,
+	})
+}
+
 // handleGrammarPointCreate creates a new grammar point.
 func (s *Server) handleGrammarPointCreate(w http.ResponseWriter, r *http.Request) {
 	if s.DB == nil {

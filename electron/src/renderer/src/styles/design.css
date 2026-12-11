@@ -205,7 +205,15 @@ html[data-theme="light"] .btn.ghost{color:var(--muted)}
   font-family:inherit;font-size:11.5px;cursor:pointer;transition:all var(--dur)}
 .chipbtn:hover{color:var(--text)}
 .chipbtn.on{background:var(--active);color:var(--text);border-color:var(--border)}
-.libbody{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px;flex:1;min-height:0}
+.libtabs{display:flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--soft)}
+.libtabs .libtab{height:26px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:var(--faint);font-family:inherit;font-size:11.5px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.libtabs .libtab span{font-size:10px;color:var(--faint);font-variant-numeric:tabular-nums}
+.libtabs .libtab:hover{color:var(--text)}
+.libtabs .libtab.on{background:var(--panel);color:var(--text);box-shadow:0 1px 0 rgba(0,0,0,.12)}
+.libtabs .libtab.on span{color:var(--accent)}
+.libbody{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:14px;flex:1;min-height:0;overflow:hidden}
+.libmain{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;overflow:hidden}
+.libmain > .tablecard{flex:1;min-height:0}
 .tablecard{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .tablewrap{flex:1;min-height:0;overflow:auto}
 .tablewrap thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
@@ -226,6 +234,30 @@ td .st{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-r
 .prof .pbar i{display:block;height:100%;background:var(--accent);border-radius:2px}
 .prof span{font-size:10.5px;color:var(--faint);font-variant-numeric:tabular-nums}
 .pager{margin-top:auto;height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:10.5px;color:var(--faint);border-top:1px solid var(--border)}
+.gcard{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+.gtoolbar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border);flex:none}
+.gtoolbar .gsearch{max-width:none;flex:1}
+.gnotice{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 14px 0;padding:9px 11px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:11.5px;flex:none}
+.gnotice.err{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber-border)}
+.gnotice .btn{height:26px;font-size:11px}
+.glist{flex:1;min-height:0;overflow:auto;padding:10px}
+.gitem{display:block;width:100%;text-align:left;padding:12px 13px;margin-bottom:8px;border:1px solid var(--border);border-radius:10px;background:transparent;color:var(--text);font-family:inherit;cursor:pointer;transition:background var(--dur),border-color var(--dur)}
+.gitem:hover{background:var(--hover)}
+.gitem.sel{background:var(--active);border-color:var(--accent)}
+.gitemHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gtitle{font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.gai{font-size:9.5px;color:var(--faint);border:1px solid var(--border);border-radius:999px;padding:2px 7px;flex:none}
+.gexp{font-size:12px;color:var(--muted);line-height:1.6;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gex{font-size:12px;color:var(--text);line-height:1.6;margin-top:8px;padding:7px 10px;border-left:2px solid var(--accent);background:var(--soft);border-radius:0 6px 6px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gpattern{font-size:11px;color:var(--accent);margin-top:7px;font-variant-numeric:tabular-nums}
+.gempty{height:100%;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px;text-align:center;line-height:1.7}
+.gemptyTitle{font-size:15px;font-weight:600}
+.gempty .btn{margin-top:4px}
+.gdetail{max-height:100%;overflow:auto}
+.gval{white-space:pre-wrap;line-height:1.7;word-break:break-word}
+.gexampleLabel{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gexample{font-size:13px;line-height:1.8;padding:9px 11px;border-radius:8px;background:var(--soft);border-left:2px solid var(--accent)}
+.gplay{height:24px;font-size:10.5px;padding:0 9px}
 .pgs{display:flex;gap:4px}
 .pgs button{width:24px;height:24px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--muted);cursor:pointer;font-family:inherit}
 .detail{padding:18px 18px 16px;align-self:start}

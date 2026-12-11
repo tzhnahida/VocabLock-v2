@@ -61,6 +61,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+prefix+"/words/{id}/tags", s.handleWordsTags)
 	mux.HandleFunc("GET "+prefix+"/grammar-points", s.handleGrammarPointsList)
 	mux.HandleFunc("POST "+prefix+"/grammar-points", s.handleGrammarPointCreate)
+	mux.HandleFunc("POST "+prefix+"/grammar-points/expand", s.handleGrammarPointsExpand)
 	mux.HandleFunc("PUT "+prefix+"/grammar-points/{id}", s.handleGrammarPointUpdate)
 	mux.HandleFunc("DELETE "+prefix+"/grammar-points/{id}", s.handleGrammarPointDelete)
 

@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { t, dyn, type Lang } from '../i18n'
-import { daysUntil, resetWord, strengthOf, type Dashboard, type Word } from '../api'
+import { daysUntil, loadGrammarPoints, resetWord, strengthOf, type Dashboard, type Word } from '../api'
+import { grammarStrings } from '../grammarStrings'
+import GrammarPanel from '../components/GrammarPanel'
 import WordDialog from '../components/WordDialog'
 
 import PendingReview from '../components/PendingReview'
 
 type Props = { dash: Dashboard; lang: Lang; onChanged: () => void }
 type Filter = 'all' | 'learning' | 'due' | 'mastered'
+type Tab = 'words' | 'grammar'
 
 function statusOf(word: Word): Exclude<Filter, 'all'> {
   const d = daysUntil(word.next_review_at)
@@ -16,11 +19,32 @@ function statusOf(word: Word): Exclude<Filter, 'all'> {
 }
 
 export default function Library({ dash, lang, onChanged }: Props) {
+  const [tab, setTab] = useState<Tab>('words')
+  const [grammarTotal, setGrammarTotal] = useState(0)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [selectedId, setSelectedId] = useState<number | null>(dash.words[0]?.id ?? null)
   const [dialog, setDialog] = useState<'add' | 'edit' | null>(null)
   const [busy, setBusy] = useState(false)
+  const gs = grammarStrings(lang)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!dash.online) {
+      setGrammarTotal(0)
+      return
+    }
+    loadGrammarPoints(dash.activeLang, 1)
+      .then((res) => {
+        if (!cancelled) setGrammarTotal(res.total ?? res.grammar_points.length)
+      })
+      .catch(() => {
+        /* the grammar tab owns its own error state */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [dash.activeLang, dash.online, tab])
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -43,8 +67,17 @@ export default function Library({ dash, lang, onChanged }: Props) {
         <span>
           <b className="pagetitle">{t(lang, 'lib.title')}</b> <span className="muted">{dyn[lang].libCount(dash.totalWords)}</span>
         </span>
+        <div className="libtabs">
+          <button className={'libtab' + (tab === 'words' ? ' on' : '')} onClick={() => setTab('words')}>
+            {gs.wordsTab} <span>{dash.totalWords}</span>
+          </button>
+          <button className={'libtab' + (tab === 'grammar' ? ' on' : '')} onClick={() => setTab('grammar')}>
+            {gs.grammarTab} <span>{grammarTotal}</span>
+          </button>
+        </div>
       </div>
 
+      {tab === 'words' ? (
       <div className="libhead">
         <div className="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
@@ -66,8 +99,14 @@ export default function Library({ dash, lang, onChanged }: Props) {
           {t(lang, 'lib.add')}
         </button>
       </div>
+      ) : null}
 
       <div className="libbody">
+        {tab === 'grammar' ? (
+          <GrammarPanel lang={lang} language={dash.activeLang} online={dash.online} onTotal={setGrammarTotal} />
+        ) : (
+        <>
+        <div className="libmain">
         <section className="card tablecard">
           <div className="tablewrap">
           <table>
@@ -127,6 +166,7 @@ export default function Library({ dash, lang, onChanged }: Props) {
         </section>
 
         <PendingReview lang={lang} language={dash.activeLang} onAccepted={onChanged} />
+        </div>
 
         <aside className="card detail">
           {selected ? (
@@ -187,9 +227,11 @@ export default function Library({ dash, lang, onChanged }: Props) {
             <div className="emptystate">{t(lang, 'lib.all')} · —</div>
           )}
         </aside>
+        </>
+        )}
       </div>
 
-      {dialog ? (
+      {dialog && tab === 'words' ? (
         <WordDialog
           lang={lang}
           language={dash.activeLang}

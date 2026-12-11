@@ -665,6 +665,49 @@ func dissimilarMeaning(a, b string) bool {
 	return ratio < 0.3
 }
 
+// conciseGrammarTitle trims the model's tendency to put an English gloss and
+// a list of examples into a grammar title. The library/detail UI uses the
+// title as a heading, so "ます形 (polite present/future): 食べます、..." becomes
+// just "ます形".
+func conciseGrammarTitle(title string) string {
+	s := strings.TrimSpace(title)
+	if s == "" {
+		return s
+	}
+	// Drop an ASCII-only parenthetical gloss: "ます形 (polite present/future)".
+	for _, open := range []string{" (", "（"} {
+		if i := strings.Index(s, open); i > 0 {
+			rest := s[i+len(open):]
+			close := ")"
+			if open == "（" {
+				close = "）"
+			}
+			if j := strings.Index(rest, close); j > 0 {
+				gloss := rest[:j]
+				asciiOnly := gloss != ""
+				for _, r := range gloss {
+					if r > unicode.MaxASCII {
+						asciiOnly = false
+						break
+					}
+				}
+				if asciiOnly {
+					s = strings.TrimSpace(s[:i])
+				}
+			}
+		}
+	}
+	// Drop an appended example list: "～ている: 食べている、..." — but keep
+	// short legitimate labels such as "N5: ます形".
+	if i := strings.IndexAny(s, ":："); i > 0 {
+		tail := s[i+1:]
+		if strings.ContainsAny(tail, "、，,") || len([]rune(tail)) > 24 {
+			s = strings.TrimSpace(s[:i])
+		}
+	}
+	return s
+}
+
 func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (inserted int, err error) {
 	log.Debug("expand", "grammar start: lang=%s count=%d", lang, count)
 	if s.AI() == nil || s.DB == nil {
@@ -775,6 +818,7 @@ func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (ins
 	}
 
 	for _, title := range grammarPoints {
+		title = conciseGrammarTitle(title)
 		if title == "" {
 			continue
 		}

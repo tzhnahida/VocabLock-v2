@@ -77,6 +77,11 @@ type Server struct {
 	expanding   bool
 	expandingMu sync.Mutex
 
+	// Prevents concurrent AI grammar expansion (bootstrap and the
+	// grammar-library retry endpoint can both ask for it).
+	grammarExpanding   bool
+	grammarExpandingMu sync.Mutex
+
 	// Deduplicates concurrent TTS generation requests.
 	// Key: cacheKey (MD5 of provider:voice:text), Value: chan struct{} closed when done.
 	ttsInFlight   map[string]chan struct{}
@@ -250,6 +255,22 @@ func (s *Server) tryStartExpanding() bool {
 	}
 	s.expanding = true
 	return true
+}
+
+func (s *Server) tryStartGrammarExpanding() bool {
+	s.grammarExpandingMu.Lock()
+	defer s.grammarExpandingMu.Unlock()
+	if s.grammarExpanding {
+		return false
+	}
+	s.grammarExpanding = true
+	return true
+}
+
+func (s *Server) stopGrammarExpanding() {
+	s.grammarExpandingMu.Lock()
+	s.grammarExpanding = false
+	s.grammarExpandingMu.Unlock()
 }
 
 // AI returns the current AI client (nil if not configured).

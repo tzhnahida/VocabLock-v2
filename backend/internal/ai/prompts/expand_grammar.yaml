@@ -24,6 +24,8 @@ system: |
   - Check words you need but don't see in the samples above.
   - Only suggest grammar if you can form sentences with confirmed vocabulary.
   - One grammar point per entry. No grouping.
+  - The title must be a short label in {{.Language}} (2–12 characters) naming only the grammar form.
+    Do not put an English gloss, a colon, an explanation, or example sentences in the title.
   - After 3 rounds, give up → empty list.
 
 user: |

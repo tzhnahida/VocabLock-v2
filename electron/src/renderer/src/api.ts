@@ -16,6 +16,26 @@ export type Word = {
 
 export type TypeRate = { total: number; correct: number }
 
+export type GrammarPoint = {
+  id: number
+  title: string
+  explanation?: string | null
+  example?: string | null
+  detail?: string | null
+  language?: string | null
+  source?: string | null
+  status?: string | null
+  easiness_factor?: number | null
+  interval?: number | null
+  repetitions?: number | null
+  next_review_at?: string | null
+  last_review_at?: string | null
+  total_attempts?: number | null
+  total_correct?: number | null
+}
+
+export type GrammarList = { grammar_points: GrammarPoint[]; total: number }
+
 export type Dashboard = {
   online: boolean
   languages: string[]
@@ -254,6 +274,19 @@ export function deleteWord(id: number): Promise<unknown> {
 /** Puts the word back into the review queue (clears its SM-2 progress). */
 export function resetWord(id: number): Promise<unknown> {
   return jsonCall(`/api/v1/words/${id}/reset`, { method: 'POST' })
+}
+
+/** Grammar library. The shelf shares the same active course language. */
+export async function loadGrammarPoints(language: string, limit = 100, offset = 0): Promise<GrammarList> {
+  const ctx = context
+  if (!ctx) return { grammar_points: [], total: 0 }
+  const q = `?language=${encodeURIComponent(language)}&limit=${limit}&offset=${offset}`
+  return get<GrammarList>(ctx, `/api/v1/grammar-points${q}`)
+}
+
+/** Asks the AI to add grammar points (older vaults bootstrapped without any). */
+export function expandGrammarPoints(): Promise<{ started: boolean; reason?: string; count?: number }> {
+  return jsonCall('/api/v1/grammar-points/expand', { method: 'POST' })
 }
 export type Settings = {
   activeLang: string
