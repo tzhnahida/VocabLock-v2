@@ -203,6 +203,10 @@ func (s *Server) EnsureBootstrap(lang string) {
 	}
 	log.Info("bootstrap", "done: lang=%s words=%d grammar=%d", lang, total, grammarTotal)
 	s.markBootstrapDone()
+	// Catch grammar up with words that were already studied before this
+	// feature existed (or before the last few sessions). This is a background
+	// call; opening the app never waits for AI.
+	s.maybeGrowGrammarAtMilestone(lang)
 }
 
 // grammarPointCount returns the number of grammar points for the language,

@@ -28,6 +28,24 @@ func TestGrammarMilestoneTarget(t *testing.T) {
 	}
 }
 
+func TestGrammarMilestoneAdd(t *testing.T) {
+	cases := []struct {
+		target, current, want int
+	}{
+		{12, 2, 5},  // far behind: catch up faster than one batch
+		{12, 9, 3},  // close the remaining gap
+		{12, 10, 2}, // exactly one batch left
+		{4, 2, 2},   // first milestone: one batch
+		{2, 2, 0},   // already at target
+		{2, 3, 0},   // user-added grammar exceeds target
+	}
+	for _, tc := range cases {
+		if got := grammarMilestoneAdd(tc.target, tc.current); got != tc.want {
+			t.Errorf("grammarMilestoneAdd(%d,%d) = %d, want %d", tc.target, tc.current, got, tc.want)
+		}
+	}
+}
+
 // A completed session is the point where grammar should catch up with the
 // vocabulary the learner has actually studied. The AI call must be fired, not
 // awaited, and the point must eventually land in the library.

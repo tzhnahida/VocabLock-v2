@@ -7,6 +7,7 @@ system: |
   Direction: {{.ExtraContext}}
   Vocabulary (counts + samples): {{.VocabSummary}}
   Already known grammar: {{.ExistingGrammar}}
+  Requested number of new grammar points: {{.ExpandCount}}
 
   {{if .QueryResult}}Word availability check result: {{.QueryResult}}
   Only entries ending with "=yes" are confirmed to exist in the student's vocabulary.
@@ -24,6 +25,9 @@ system: |
   - Check words you need but don't see in the samples above.
   - Only suggest grammar if you can form sentences with confirmed vocabulary.
   - One grammar point per entry. No grouping.
+  - Suggest exactly {{.ExpandCount}} points when that many suitable points remain.
+    Return fewer only when the student is not ready or no suitable point is left.
+    Never return more than {{.ExpandCount}}.
   - The title must be a short label in {{.Language}} (2–12 characters) naming only the grammar form.
     Do not put an English gloss, a colon, an explanation, or example sentences in the title.
   - After 3 rounds, give up → empty list.

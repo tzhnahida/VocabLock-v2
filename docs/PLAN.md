@@ -35,7 +35,7 @@
   - tier3：+ listening / grammar / read_sentence / reading_comp
 - [x] 语法题只从 grammar_points 生成；单词题池剔除 TypeGrammar。
 - [x] 学习阶段：单词卡 + 语法学习卡。
-- [x] 语法随已学词里程碑扩展：起步 2 条，每 20 个已学词 +2；每次完成练习最多补 2 条。
+- [x] 语法随已学词里程碑扩展：起步 2 条，每 20 个已学词 +2；完成练习或启动时补齐，单次最多 5 条（积压时加速）。
 - [x] 长任务（read_sentence / listening / reading_comp / dialogue）只对成熟词开放（reps >= 4 且 interval > 14）。
 - [x] 填空例句去掉目标词后上下文不足 6 字符时不再使用。
 - [x] 填空题显示词性/释义方向提示，避免任何名词都能接です。

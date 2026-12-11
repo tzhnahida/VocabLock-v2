@@ -265,7 +265,7 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 	if v, ok := req["grammar_unlock_batch"]; ok {
 		if n, ok := v.(float64); ok {
 			iv := int(n)
-			if iv >= 0 && iv <= 10 {
+			if iv >= 0 && iv <= grammarMaxBatch {
 				s.Config.App.GrammarUnlockBatch = iv
 			}
 		}

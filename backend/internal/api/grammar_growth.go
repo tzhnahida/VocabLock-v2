@@ -10,6 +10,11 @@ import (
 // GrammarUnlockEvery words.
 const grammarStarterPoints = 2
 
+// grammarMaxBatch is the most grammar points one AI expansion may create.
+// expandGrammar enforces the same cap, so a configured batch larger than this
+// cannot make the milestone target outrun what can actually be generated.
+const grammarMaxBatch = 5
+
 // grammarMilestoneTarget returns how many grammar points the learner should
 // have after studying the given number of words.
 //
@@ -24,14 +29,33 @@ func grammarMilestoneTarget(studied, every, batch int) int {
 	if batch <= 0 {
 		batch = 2
 	}
+	if batch > grammarMaxBatch {
+		batch = grammarMaxBatch
+	}
 	return grammarStarterPoints + (studied/every)*batch
 }
 
-// maybeGrowGrammarAtMilestone tops up grammar after a completed session.
-// It is deliberately background work: a session must never wait for an AI
-// grammar call. At most one batch is added per completed session, so a learner
-// who is far behind target catches up gradually instead of receiving a wall of
-// new grammar at once.
+// grammarMilestoneAdd returns how many points to generate in one top-up.
+// Normally that is one batch. When the learner is behind (for example after
+// importing a large studied word list), it adds up to five so the target is
+// reachable; otherwise a learner adding 20 words per day would never close a
+// gap that also grows by one batch per day.
+func grammarMilestoneAdd(target, current int) int {
+	if target <= current {
+		return 0
+	}
+	add := target - current
+	if add > grammarMaxBatch {
+		add = grammarMaxBatch
+	}
+	return add
+}
+
+// maybeGrowGrammarAtMilestone tops up grammar after a completed session or
+// when the app starts. It is deliberately background work: a session must
+// never wait for an AI grammar call. At most five points are added per
+// top-up, so a learner who is far behind catches up over a few sessions
+// instead of receiving a wall of new grammar at once.
 func (s *Server) maybeGrowGrammarAtMilestone(lang string) {
 	if s == nil || s.Mock || s.DB == nil || s.AI() == nil || s.Config == nil {
 		return
@@ -54,13 +78,9 @@ func (s *Server) maybeGrowGrammarAtMilestone(lang string) {
 	if current >= target {
 		return
 	}
-	add := target - current
-	batch := s.Config.App.GrammarUnlockBatch
-	if batch <= 0 {
-		batch = 2
-	}
-	if add > batch {
-		add = batch
+	add := grammarMilestoneAdd(target, current)
+	if add <= 0 {
+		return
 	}
 	if s.startGrammarExpansion(lang, add, false) {
 		log.Info("grammar", "milestone: studied=%d current=%d target=%d adding=%d", studied, current, target, add)

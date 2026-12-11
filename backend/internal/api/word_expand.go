@@ -713,8 +713,11 @@ func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (ins
 	if s.AI() == nil || s.DB == nil {
 		return 0, fmt.Errorf("AI or DB not configured")
 	}
-	if count <= 0 || count > 5 {
+	if count <= 0 {
 		count = 2
+	}
+	if count > 5 {
+		count = 5
 	}
 
 	// Get existing grammar titles for dedup
@@ -752,6 +755,7 @@ func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (ins
 			ExtraContext:    extraCtx,
 			ExistingGrammar: strings.Join(existingTitles, ", "),
 			QueryResult:     queryResult,
+			ExpandCount:     count,
 		})
 		if err != nil {
 			return 0, fmt.Errorf("build prompt: %w", err)
@@ -818,6 +822,9 @@ func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (ins
 	}
 
 	for _, title := range grammarPoints {
+		if inserted >= count {
+			break
+		}
 		title = conciseGrammarTitle(title)
 		if title == "" {
 			continue
