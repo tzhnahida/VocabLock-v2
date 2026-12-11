@@ -25,6 +25,9 @@ system: |
   - Check words you need but don't see in the samples above.
   - Only suggest grammar if you can form sentences with confirmed vocabulary.
   - One grammar point per entry. No grouping.
+  - Never repeat a point in Already known grammar, even with different punctuation,
+    an optional leading 〜, or an added/removed parenthetical gloss.
+  - Do not repeat the same point twice in one response.
   - Suggest exactly {{.ExpandCount}} points when that many suitable points remain.
     Return fewer only when the student is not ready or no suitable point is left.
     Never return more than {{.ExpandCount}}.

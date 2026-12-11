@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/tzhnahida/VocabLock/internal/api/mock"
 	"github.com/tzhnahida/VocabLock/internal/db"
@@ -104,14 +105,19 @@ func (s *Server) handleGrammarPointCreate(w http.ResponseWriter, r *http.Request
 	if gp.Language == "" {
 		gp.Language = s.Config.App.ActiveLang
 	}
-	log.Debug("grammar", "create: title=%s lang=%s", gp.Title, gp.Language)
-	if exists, _ := s.DB.GrammarPointExists(gp.Language, gp.Title); exists {
-		writeError(w, 409, "grammar point already exists")
+	gp.Title = strings.TrimSpace(gp.Title)
+	if gp.Title == "" {
+		writeError(w, 400, "grammar point title is required")
 		return
 	}
-	id, err := s.DB.InsertGrammarPoint(&gp)
+	log.Debug("grammar", "create: title=%s lang=%s", gp.Title, gp.Language)
+	id, ok, err := s.insertGrammarPointUnique(&gp)
 	if err != nil {
 		writeError(w, 500, "create grammar point: "+err.Error())
+		return
+	}
+	if !ok {
+		writeError(w, 409, "grammar point already exists")
 		return
 	}
 	gp.ID = id
@@ -153,8 +159,14 @@ func (s *Server) handleGrammarPointUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	oldTitle, oldLang := existing.Title, existing.Language
 	if req.Title != nil {
-		existing.Title = *req.Title
+		title := strings.TrimSpace(*req.Title)
+		if title == "" {
+			writeError(w, 400, "grammar point title is required")
+			return
+		}
+		existing.Title = title
 	}
 	if req.Explanation != nil {
 		existing.Explanation = *req.Explanation
@@ -173,6 +185,12 @@ func (s *Server) handleGrammarPointUpdate(w http.ResponseWriter, r *http.Request
 	}
 	if req.Status != nil {
 		existing.Status = *req.Status
+	}
+
+	if (normalizeGrammarTitle(existing.Title) != normalizeGrammarTitle(oldTitle) || existing.Language != oldLang) &&
+		s.grammarTitleTakenExcept(existing.Language, existing.Title, existing.ID) {
+		writeError(w, 409, "grammar point already exists")
+		return
 	}
 
 	if err := s.DB.UpdateGrammarPoint(existing); err != nil {

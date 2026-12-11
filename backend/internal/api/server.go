@@ -81,6 +81,7 @@ type Server struct {
 	// grammar-library retry endpoint can both ask for it).
 	grammarExpanding   bool
 	grammarExpandingMu sync.Mutex
+	grammarTitleMu     sync.Mutex // serializes grammar title dedupe + insert
 
 	// Deduplicates concurrent TTS generation requests.
 	// Key: cacheKey (MD5 of provider:voice:text), Value: chan struct{} closed when done.

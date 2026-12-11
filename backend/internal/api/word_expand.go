@@ -829,8 +829,7 @@ func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (ins
 		if title == "" {
 			continue
 		}
-		exists, _ := s.DB.GrammarPointExists(lang, title)
-		if exists {
+		if s.grammarTitleTaken(lang, title) {
 			continue
 		}
 
@@ -870,7 +869,7 @@ func (s *Server) expandGrammar(ctx context.Context, lang string, count int) (ins
 			}
 		}
 
-		if _, err := s.DB.InsertGrammarPoint(gp); err == nil {
+		if _, ok, err := s.insertGrammarPointUnique(gp); err == nil && ok {
 			inserted++
 		}
 	}
