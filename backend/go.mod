@@ -1,6 +1,6 @@
 module github.com/tzhnahida/VocabLock
 
-go 1.26.11
+go 1.26.12
 
 require (
 	golang.org/x/sys v0.50.0

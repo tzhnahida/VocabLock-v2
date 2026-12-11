@@ -73,8 +73,12 @@ test.describe('electron smoke (mock backend)', () => {
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
     const context = browser.contexts()[0]
     const page = context.pages().find((p) => !p.url().startsWith('devtools://')) ?? context.pages()[0]
+    // The dashboard and profile checks run before React renders the shell, so
+    // "Loading…" is a valid first frame. Wait for either the wizard or the
+    // main shell instead of sampling the DOM once.
+    await page.waitForSelector('.titlebar, .onboard-wrap', { timeout: 60_000 })
     // Fresh mock profiles open the onboarding wizard before the shell.
-    if (await page.getByText('开始之前，先认识一下你').count()) {
+    if (await page.locator('.onboard-wrap').count()) {
       await page.getByRole('button', { name: '下一步' }).click()
       await page.getByRole('button', { name: '下一步' }).click()
       await page.locator('#onboard-finish').click()
