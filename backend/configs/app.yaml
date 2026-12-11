@@ -13,6 +13,8 @@ escape_click_limit: 2
 auto_start: false
 auto_expand_words: true
 expand_batch_size: 10
+grammar_unlock_every: 20
+grammar_unlock_batch: 2
 theme: vs-dark
 assignment:
     cadence_days: 0

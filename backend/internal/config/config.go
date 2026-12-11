@@ -36,11 +36,16 @@ type AppConfig struct {
 	// LanguageLocked freezes the course language once it has been initialised.
 	// Switching it is only allowed through POST /config/language/init, which
 	// re-runs the setup for the new language instead of silently mixing vaults.
-	LanguageLocked  bool   `yaml:"language_locked"`
-	AutoStart       bool   `yaml:"auto_start"`
-	AutoExpandWords bool   `yaml:"auto_expand_words"`
-	ExpandBatchSize int    `yaml:"expand_batch_size"`
-	Theme           string `yaml:"theme"`
+	LanguageLocked  bool `yaml:"language_locked"`
+	AutoStart       bool `yaml:"auto_start"`
+	AutoExpandWords bool `yaml:"auto_expand_words"`
+	ExpandBatchSize int  `yaml:"expand_batch_size"`
+	// Grammar grows with the vocabulary, not with wall-clock days: every
+	// GrammarUnlockEvery studied words unlock GrammarUnlockBatch new points.
+	// Zero disables milestone growth.
+	GrammarUnlockEvery int    `yaml:"grammar_unlock_every"`
+	GrammarUnlockBatch int    `yaml:"grammar_unlock_batch"`
+	Theme              string `yaml:"theme"`
 	// Assignment cadence
 	Assignment AssignmentConfig `yaml:"assignment"`
 	// Time budget
@@ -225,6 +230,8 @@ func Load(configDir string) (*Config, error) {
 			EscapeClickLimit:    2,
 			AutoExpandWords:     true,
 			ExpandBatchSize:     10,
+			GrammarUnlockEvery:  20,
+			GrammarUnlockBatch:  2,
 			Sm2MaxIntervalDays:  180,
 			Theme:               "vs-dark",
 			ContentDir:          "content",

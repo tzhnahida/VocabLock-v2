@@ -1484,6 +1484,10 @@ func (s *Server) handleQuizComplete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Grammar grows with studied words: after each completed session, top up
+	// toward the milestone target without making the learner wait for AI.
+	s.maybeGrowGrammarAtMilestone(lang)
+
 	writeJSON(w, map[string]interface{}{
 		"completed":        targetMet,
 		"daily_target_met": targetMet,

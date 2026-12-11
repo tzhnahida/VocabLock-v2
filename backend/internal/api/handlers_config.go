@@ -49,6 +49,8 @@ func (s *Server) handleConfigGet(w http.ResponseWriter, r *http.Request) {
 		"auto_start":            s.Config.App.AutoStart,
 		"auto_expand_words":     s.Config.App.AutoExpandWords,
 		"expand_batch_size":     s.Config.App.ExpandBatchSize,
+		"grammar_unlock_every":  s.Config.App.GrammarUnlockEvery,
+		"grammar_unlock_batch":  s.Config.App.GrammarUnlockBatch,
 		"sm2_max_interval_days": s.Config.App.Sm2MaxIntervalDays,
 		"session_time_budget":   s.Config.App.SessionTimeBudget,
 		"max_slow_type_ratio":   s.Config.App.MaxSlowTypeRatio,
@@ -249,6 +251,22 @@ func (s *Server) handleConfigUpdate(w http.ResponseWriter, r *http.Request) {
 			iv := int(n)
 			if iv > 0 && iv <= 50 {
 				s.Config.App.ExpandBatchSize = iv
+			}
+		}
+	}
+	if v, ok := req["grammar_unlock_every"]; ok {
+		if n, ok := v.(float64); ok {
+			iv := int(n)
+			if iv >= 0 && iv <= 500 {
+				s.Config.App.GrammarUnlockEvery = iv
+			}
+		}
+	}
+	if v, ok := req["grammar_unlock_batch"]; ok {
+		if n, ok := v.(float64); ok {
+			iv := int(n)
+			if iv >= 0 && iv <= 10 {
+				s.Config.App.GrammarUnlockBatch = iv
 			}
 		}
 	}

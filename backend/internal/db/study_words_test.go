@@ -59,3 +59,41 @@ func TestGetStudyWordsExcludesFailedReview(t *testing.T) {
 		t.Errorf("failed word %d (next_review_at set, repetitions 0) must not be a study word", failedID)
 	}
 }
+
+func TestStudiedWordCountIncludesFailedReview(t *testing.T) {
+	d := openTestDB(t)
+
+	if _, err := d.InsertWord(&Word{
+		Word: "新しい", Reading: "あたらしい", Meaning: "new", POS: "adj",
+		Language: "ja", Status: "active", Source: "manual",
+	}); err != nil {
+		t.Fatalf("insert fresh word: %v", err)
+	}
+
+	failedID, err := d.InsertWord(&Word{
+		Word: "古い", Reading: "ふるい", Meaning: "old", POS: "adj",
+		Language: "ja", Status: "active", Source: "manual",
+	})
+	if err != nil {
+		t.Fatalf("insert reviewed word: %v", err)
+	}
+
+	next := time.Now().Add(24 * time.Hour)
+	word, err := d.GetWord(failedID)
+	if err != nil {
+		t.Fatalf("get reviewed word: %v", err)
+	}
+	word.Repetitions = 0 // failed review: SM-2 reset the streak
+	word.NextReviewAt = &next
+	if err := d.UpdateWord(word); err != nil {
+		t.Fatalf("schedule reviewed word: %v", err)
+	}
+
+	n, err := d.StudiedWordCount("ja")
+	if err != nil {
+		t.Fatalf("StudiedWordCount: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("studied words = %d, want 1 (failed review still counts as studied)", n)
+	}
+}

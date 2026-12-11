@@ -165,7 +165,7 @@ func (s *Server) EnsureBootstrap(lang string) {
 			gc := s.grammarPointCount(lang)
 			if gc == 0 && langHasGrammarType(lang, s.Config) {
 				var gErr error
-				gc, gErr = s.expandGrammarGuarded(context.Background(), lang, 3)
+				gc, gErr = s.expandGrammarGuarded(context.Background(), lang, grammarStarterPoints)
 				if gErr != nil {
 					log.Error("bootstrap", "grammar expansion failed: %v", gErr)
 				} else {
@@ -197,7 +197,7 @@ func (s *Server) EnsureBootstrap(lang string) {
 	// words) — ja.yaml tells the AI HOW, not WHAT. Generate them even when the
 	// word bank already exists; otherwise an existing vault never gets grammar.
 	grammarTotal := s.grammarPointCount(lang)
-	if grammarTotal == 0 && s.startGrammarExpansion(lang, 3, true) {
+	if grammarTotal == 0 && s.startGrammarExpansion(lang, grammarStarterPoints, true) {
 		log.Info("bootstrap", "grammar expansion started: lang=%s", lang)
 		return
 	}

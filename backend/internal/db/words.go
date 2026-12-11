@@ -312,6 +312,23 @@ func (d *Database) LearnedCounts(language string) (learned, mature int, err erro
 	return
 }
 
+// StudiedWordCount counts active words the learner has ever answered. A word
+// is "studied" once SM-2 scheduled it (next_review_at is set); repetitions is
+// not a stable measure because a failed review resets it to zero. Grammar
+// milestones use this monotonic count so a bad answer cannot roll progress
+// backwards.
+func (d *Database) StudiedWordCount(language string) (int, error) {
+	var n int
+	err := d.DB.QueryRow(`
+		SELECT COUNT(*) FROM words
+		WHERE language = ? AND status = 'active' AND next_review_at IS NOT NULL
+	`, language).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count studied words: %w", err)
+	}
+	return n, nil
+}
+
 // GetStudyWords returns words that have never been reviewed: a word with a
 // next_review_at was scheduled by SM-2 at least once. Repetitions cannot stand
 // in for that test — SM-2 resets repetitions to 0 after a failed review, so a
