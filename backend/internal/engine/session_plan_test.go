@@ -31,6 +31,28 @@ func TestPlanSessionKeepsTargetWhenTimeIsShort(t *testing.T) {
 	}
 }
 
+func TestPlanSessionGivesUnlistedTypesAQuota(t *testing.T) {
+	// The daily plan names no read_word ratio, but the only early-stage cards
+	// available are choice and read_word. read_word must not be starved.
+	plan := PlanSession(12, 0, map[string]int{"choice": 30, "fill": 20}, []QuestionType{TypeChoice, TypeReadWord})
+	if plan.Total != 12 {
+		t.Fatalf("total = %d, want 12", plan.Total)
+	}
+	if plan.Quotas[TypeReadWord] == 0 {
+		t.Fatalf("read_word quota = 0 in %v", plan.Quotas)
+	}
+	if plan.Quotas[TypeChoice]+plan.Quotas[TypeReadWord] != 12 {
+		t.Fatalf("quotas = %v", plan.Quotas)
+	}
+}
+
+func TestPlanSessionRespectsExplicitZero(t *testing.T) {
+	plan := PlanSession(10, 0, map[string]int{"choice": 1, "fill": 0}, []QuestionType{TypeChoice, TypeFill})
+	if plan.Quotas[TypeFill] != 0 {
+		t.Fatalf("explicit zero ignored: %v", plan.Quotas)
+	}
+}
+
 func TestPlanSessionEqualSharesWithoutWeights(t *testing.T) {
 	plan := PlanSession(9, 0, nil, []QuestionType{TypeChoice, TypeFill, TypeSpelling})
 	if plan.Total != 9 {

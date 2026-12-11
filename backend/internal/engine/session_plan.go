@@ -47,7 +47,15 @@ func PlanSession(target, budgetMinutes int, weights map[string]int, available []
 	ws := make([]int, len(types))
 	sumW := 0
 	for i, t := range types {
-		w := weights[string(t)]
+		w, ok := weights[string(t)]
+		if !ok {
+			// An available type the plan did not mention is still part of the
+			// session. Giving it zero would reserve all quota for the types the
+			// AI happened to name (e.g. read_word missing from the ratio meant
+			// every early-stage word was served as choice). This mirrors
+			// SelectQuestionTypeWithWeights, where unlisted types get weight 10.
+			w = 10
+		}
 		if w < 0 {
 			w = 0
 		}
