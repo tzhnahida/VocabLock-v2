@@ -56,28 +56,29 @@ func (d *Database) TodayQuestionTypeCounts(language string) (map[string]int, err
 	return out, rows.Err()
 }
 
-func (d *Database) SavePendingQuestion(date, language, questionJSON string, wordID int64) error {
+func (d *Database) SavePendingQuestion(date, language, questionJSON, expectedAnswer string, wordID int64) error {
 	_, err := d.DB.Exec(`
-		INSERT INTO pending_question (date, language, question_json, word_id)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO pending_question (date, language, question_json, expected_answer, word_id)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(date, language) DO UPDATE SET
 			question_json = excluded.question_json,
+			expected_answer = excluded.expected_answer,
 			word_id = excluded.word_id
-	`, date, language, questionJSON, wordID)
+	`, date, language, questionJSON, expectedAnswer, wordID)
 	return err
 }
 
-func (d *Database) LoadPendingQuestion(date, language string) (string, int64, error) {
-	var q string
+func (d *Database) LoadPendingQuestion(date, language string) (string, string, int64, error) {
+	var q, expected string
 	var wordID int64
 	err := d.DB.QueryRow(
-		`SELECT question_json, word_id FROM pending_question WHERE date = ? AND language = ?`,
+		`SELECT question_json, expected_answer, word_id FROM pending_question WHERE date = ? AND language = ?`,
 		date, language,
-	).Scan(&q, &wordID)
+	).Scan(&q, &expected, &wordID)
 	if err != nil {
-		return "", 0, nil
+		return "", "", 0, nil
 	}
-	return q, wordID, nil
+	return q, expected, wordID, nil
 }
 
 func (d *Database) ClearPendingQuestion(date, language string) {

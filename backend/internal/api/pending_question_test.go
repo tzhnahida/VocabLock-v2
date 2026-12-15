@@ -57,6 +57,10 @@ func TestPendingQuestionResumesExactOpenQuestion(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("submit = %d %s", rec.Code, rec.Body.String())
 	}
+	submitted := decodeJSON(t, rec)
+	if submitted["correct"] != true {
+		t.Fatalf("resumed pending question was not judged correctly: %v", submitted)
+	}
 	rec, _ = newTestRequest(s, "GET", "/api/v1/quiz/next?language=ja", "")
 	third := decodeJSON(t, rec)
 	if third["id"] == id {

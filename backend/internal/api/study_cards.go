@@ -100,9 +100,28 @@ func (s *Server) handleQuizStudyCards(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setStudyQueue(ids)
 
-	// The old Flutter flow showed grammar study cards after the word cards.
+	// Form lessons for words that were learned before the inflection type
+	// existed. The card teaches all forms of one word at once; advancing it
+	// marks them introduced, which is what unlocks the form question.
+	variantCards := make([]map[string]interface{}, 0, 3)
+	explLang := s.aiExplLang(lang)
+	if words, err := s.DB.GetVariantStudyWords(lang, 30); err == nil {
+		for _, word := range words {
+			if len(variantCards) >= 3 {
+				break
+			}
+			variants, err := s.ensureWordVariants(word)
+			if err != nil || len(variants) == 0 {
+				continue
+			}
+			variantCards = append(variantCards, s.variantStudyCard(word, variants, explLang))
+		}
+	}
+
+	// Only grammar that has never been taught becomes a study card. Grammar
+	// already introduced is review material and must not be re-shown as new.
 	grammarCards := make([]map[string]interface{}, 0, 4)
-	if gps, err := s.DB.GetReviewGrammarPoints(lang, 4); err == nil {
+	if gps, err := s.DB.GetStudyGrammarPoints(lang, 4); err == nil {
 		for _, gp := range gps {
 			grammarCards = append(grammarCards, map[string]interface{}{
 				"id":          gp.ID,
@@ -114,7 +133,12 @@ func (s *Server) handleQuizStudyCards(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, map[string]interface{}{"cards": cards, "grammar": grammarCards})
+	// The learner is about to spend minutes on these cards. Use that time to
+	// generate the slow AI questions so the first answer is not followed by a
+	// long spinner.
+	s.startQuestionPrefetch(lang)
+
+	writeJSON(w, map[string]interface{}{"cards": cards, "variants": variantCards, "grammar": grammarCards})
 }
 
 // handleQuizStudyTime credits read-along time from a study card to the session

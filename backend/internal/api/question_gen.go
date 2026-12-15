@@ -13,6 +13,35 @@ import (
 	"github.com/tzhnahida/VocabLock/internal/log"
 )
 
+// normalizeAIAnswer keeps a generated answer identical to one of the shown
+// options. Some prompts return the answer followed by an explanation
+// ("option — why ..."); judging compares against the option text, so the
+// trailing explanation must not become part of the answer. The longest matching
+// option wins, which avoids matching a shorter prefix of a longer option.
+func normalizeAIAnswer(answer string, options []string) string {
+	a := strings.TrimSpace(answer)
+	if a == "" {
+		return a
+	}
+	best := ""
+	for _, opt := range options {
+		opt = strings.TrimSpace(opt)
+		if opt == "" {
+			continue
+		}
+		if a == opt {
+			return opt
+		}
+		if strings.HasPrefix(a, opt) && len(opt) > len(best) {
+			best = opt
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return a
+}
+
 // aiGenerateQuestion calls the AI to generate a question of the given type for the word.
 // Returns nil, error on failure (caller should fall back to a vocabulary question).
 // answerUsesKnown rejects a target-language sentence that contains words the
@@ -203,7 +232,7 @@ func (s *Server) aiGenerateGrammarQuestion(ctx context.Context, gp *db.GrammarPo
 		SubjectID:   gp.ID,
 		Prompt:      result.Question.Prompt,
 		Options:     result.Question.Options,
-		Answer:      result.Question.Answer,
+		Answer:      normalizeAIAnswer(result.Question.Answer, result.Question.Options),
 	}
 
 	return q, nil
@@ -305,7 +334,7 @@ func (s *Server) aiGenerateQuestion(ctx context.Context, word *engine.WordInfo, 
 		SubjectID:   word.ID,
 		Prompt:      result.Question.Prompt,
 		Options:     result.Question.Options,
-		Answer:      result.Question.Answer,
+		Answer:      normalizeAIAnswer(result.Question.Answer, result.Question.Options),
 	}
 
 	return q, nil

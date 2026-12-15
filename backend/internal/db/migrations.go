@@ -154,12 +154,17 @@ func (d *Database) migrate() error {
 			date TEXT NOT NULL,
 			language TEXT NOT NULL,
 			question_json TEXT NOT NULL DEFAULT '',
+			expected_answer TEXT NOT NULL DEFAULT '',
 			word_id INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (date, language)
 		)
 	`); err != nil {
 		return fmt.Errorf("create pending_question table: %w", err)
 	}
+	// Existing databases predate expected_answer. The column is required to
+	// restore the answer after a restart; a duplicate-column error is expected
+	// on databases created with the statement above.
+	_, _ = d.DB.Exec(`ALTER TABLE pending_question ADD COLUMN expected_answer TEXT NOT NULL DEFAULT ''`)
 
 	if _, err := d.DB.Exec(`
 		CREATE TABLE IF NOT EXISTS session_progress (
@@ -255,6 +260,46 @@ func (d *Database) migrate() error {
 	if _, err := d.DB.Exec(`ALTER TABLE grammar_points ADD COLUMN detail TEXT NOT NULL DEFAULT ''`); err != nil {
 		if !strings.Contains(err.Error(), "duplicate column") {
 			return fmt.Errorf("add grammar detail column: %w", err)
+		}
+	}
+
+	// Phase 10: per-form SM-2. A verb's te/ta/nai forms are separate memory
+	// items: seeing the dictionary form does not mean the learner can produce
+	// the te-form. introduced_at keeps a form out of the quiz until its study
+	// card has actually been shown.
+	if _, err := d.DB.Exec(`
+		CREATE TABLE IF NOT EXISTS word_variants (
+			id              INTEGER PRIMARY KEY AUTOINCREMENT,
+			word_id         INTEGER NOT NULL,
+			language        TEXT NOT NULL DEFAULT '',
+			form_key        TEXT NOT NULL,
+			form            TEXT NOT NULL,
+			reading         TEXT NOT NULL DEFAULT '',
+			easiness_factor REAL NOT NULL DEFAULT 2.5,
+			interval        INTEGER NOT NULL DEFAULT 0,
+			repetitions     INTEGER NOT NULL DEFAULT 0,
+			next_review_at  TEXT,
+			last_review_at  TEXT,
+			total_attempts  INTEGER NOT NULL DEFAULT 0,
+			total_correct   INTEGER NOT NULL DEFAULT 0,
+			introduced_at   TEXT,
+			created_at      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+			updated_at      TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+			UNIQUE(word_id, form_key)
+		)
+	`); err != nil {
+		return fmt.Errorf("create word_variants table: %w", err)
+	}
+	_, _ = d.DB.Exec(`CREATE INDEX IF NOT EXISTS idx_word_variants_word ON word_variants(word_id)`)
+	_, _ = d.DB.Exec(`CREATE INDEX IF NOT EXISTS idx_word_variants_language ON word_variants(language)`)
+	_, _ = d.DB.Exec(`CREATE INDEX IF NOT EXISTS idx_word_variants_due ON word_variants(next_review_at)`)
+
+	// Grammar study tracking: a newly generated grammar point must be taught
+	// before it can be asked. Existing learned points are grandfathered by the
+	// query (repetitions > 0), so this column starts NULL without a backfill.
+	if _, err := d.DB.Exec(`ALTER TABLE grammar_points ADD COLUMN introduced_at TEXT`); err != nil {
+		if !strings.Contains(err.Error(), "duplicate column") {
+			return fmt.Errorf("add grammar introduced_at column: %w", err)
 		}
 	}
 

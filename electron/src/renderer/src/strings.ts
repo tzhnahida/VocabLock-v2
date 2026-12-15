@@ -114,12 +114,14 @@ const zh = {
     keepGoing: '继续学习',
     studyPhase: '先学后测',
     studyHint: '先看一遍词义，答题时更容易记住',
+    studyFormHint: '先认这些变形，之后会考',
     studySkip: '先跳过这个词',
     studyStart: '开始答题',
     studyNext: '下一个',
     replayAudio: '重听',
     listenFirst: '先听音频，再选答案',
-    ttsUnavailable: 'TTS 未配置，无法播放音频'
+    ttsUnavailable: 'TTS 未配置，无法播放音频',
+    questionExpired: '这道题已失效，请重新获取一道新题'
   },
   settings: {
     title: '设置',
@@ -366,12 +368,14 @@ const en: typeof zh = {
     keepGoing: 'Keep studying',
     studyPhase: 'Study first',
     studyHint: 'Read the meaning once before the questions',
+    studyFormHint: 'Learn these forms first, then you will be tested',
     studySkip: 'Skip this word',
     studyStart: 'Start questions',
     studyNext: 'Next word',
     replayAudio: 'Replay',
     listenFirst: 'Listen first, then choose',
-    ttsUnavailable: 'TTS is not configured, so the audio cannot play'
+    ttsUnavailable: 'TTS is not configured, so the audio cannot play',
+    questionExpired: 'This question expired. Please get a new one.'
   },
   settings: {
     title: 'Settings',
@@ -618,12 +622,14 @@ const ja: typeof zh = {
     keepGoing: '学習を続ける',
     studyPhase: '先に学習',
     studyHint: '意味を一度確認してから問題へ',
+    studyFormHint: 'まず活用形を確認し、その後出題されます',
     studySkip: 'この単語をスキップ',
     studyStart: '問題を開始',
     studyNext: '次の単語',
     replayAudio: 'もう一度',
     listenFirst: '音声を聴いてから選んでください',
-    ttsUnavailable: 'TTS 未設定のため再生できません'
+    ttsUnavailable: 'TTS 未設定のため再生できません',
+    questionExpired: 'この問題は無効になりました。新しい問題を取得してください。'
   },
   settings: {
     title: '設定',

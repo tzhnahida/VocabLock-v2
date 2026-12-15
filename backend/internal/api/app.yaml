@@ -17,6 +17,8 @@ language_locked: false
 auto_start: false
 auto_expand_words: false
 expand_batch_size: 0
+grammar_unlock_every: 0
+grammar_unlock_batch: 0
 theme: ""
 assignment:
     cadence_days: 0

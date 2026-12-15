@@ -422,7 +422,7 @@ func BuiltinLanguage(code string) *LanguageConfig {
 	switch code {
 	case "ja":
 		return makeLC("ja", "日本語", "日语", "日本語教師", "zh-CN",
-			[]string{"choice", "fill", "spelling", "pronounce", "meaning", "listening", "reading_comp", "grammar", "read_word", "read_sentence"})
+			[]string{"choice", "fill", "spelling", "pronounce", "meaning", "listening", "reading_comp", "grammar", "read_word", "read_sentence", "inflection"})
 	case "zh":
 		return makeLC("zh", "中文", "中文", "中文教师", "zh-CN",
 			[]string{"choice", "fill", "spelling", "pronounce", "meaning", "listening", "reading_comp", "grammar", "read_word", "read_sentence"})

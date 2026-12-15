@@ -79,8 +79,9 @@ func (d *Database) GetTodayStats(language string) (reviewed, correct int, err er
 		AND (
 			(r.subject_type = 'word' AND r.subject_id IN (SELECT id FROM words WHERE language = ?))
 			OR (r.subject_type = 'grammar' AND r.subject_id IN (SELECT id FROM grammar_points WHERE language = ?))
+			OR (r.subject_type = 'variant' AND r.subject_id IN (SELECT id FROM word_variants WHERE language = ?))
 		)
-	`, clock.Today(), language, language).Scan(&reviewed, &correct)
+	`, clock.Today(), language, language, language).Scan(&reviewed, &correct)
 	return
 }
 
@@ -97,8 +98,9 @@ func (d *Database) GetUniqueSubjectsReviewed(language string) (int, error) {
 		AND (
 			(subject_type = 'word' AND subject_id IN (SELECT id FROM words WHERE language = ?))
 			OR (subject_type = 'grammar' AND subject_id IN (SELECT id FROM grammar_points WHERE language = ?))
+			OR (subject_type = 'variant' AND subject_id IN (SELECT id FROM word_variants WHERE language = ?))
 		)
-	`, clock.Today(), language, language).Scan(&count)
+	`, clock.Today(), language, language, language).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count unique subjects: %w", err)
 	}

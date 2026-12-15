@@ -193,6 +193,7 @@ const typeNames: Record<string, Record<Lang, string>> = {
   reading_comp: { zh: '阅读理解', en: 'Comprehension', ja: '読解' },
   listening: { zh: '听力', en: 'Listening', ja: '聴解' },
   grammar: { zh: '语法', en: 'Grammar', ja: '文法' },
+  inflection: { zh: '词形变化', en: 'Word forms', ja: '活用形' },
   pronounce: { zh: '读音', en: 'Reading', ja: '読み方' },
   read_word: { zh: '朗读', en: 'Read aloud', ja: '音読' },
   read_sentence: { zh: '朗读', en: 'Read aloud', ja: '音読' },

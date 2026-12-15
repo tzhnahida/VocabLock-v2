@@ -15,6 +15,7 @@ pronounce:
 
 question_types:
   - choice
+  - inflection
   - fill
   - pronounce
   - listening

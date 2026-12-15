@@ -65,6 +65,15 @@ type Server struct {
 	questionCache   map[string]*cachedQuestion
 	questionCacheMu sync.Mutex
 
+	// Questions generated in the background while the learner is still on the
+	// study cards. They are keyed by subject+type and consumed only when the
+	// real selection picks the same question.
+	prefetchMu          sync.Mutex
+	prefetchedQuestions map[string]*engine.Question
+	prefetchRunning     bool
+	prefetchGen         int
+	prefetchCancel      context.CancelFunc
+
 	// Prevent double-serving: words served in the last 5 seconds are skipped
 	servedWordIDs   map[int64]time.Time
 	servedWordIDsMu sync.Mutex
@@ -501,14 +510,15 @@ func NewServer(mock bool, cfg *config.Config, database *db.Database) *Server {
 	}
 
 	s := &Server{
-		Token:         hex.EncodeToString(token),
-		Mock:          mock,
-		Config:        cfg,
-		DB:            database,
-		questionCache: make(map[string]*cachedQuestion),
-		servedWordIDs: make(map[int64]time.Time),
-		ttsInFlight:   make(map[string]chan struct{}),
-		ttsWarm:       make(chan struct{}, 2),
+		Token:               hex.EncodeToString(token),
+		Mock:                mock,
+		Config:              cfg,
+		DB:                  database,
+		questionCache:       make(map[string]*cachedQuestion),
+		prefetchedQuestions: make(map[string]*engine.Question),
+		servedWordIDs:       make(map[int64]time.Time),
+		ttsInFlight:         make(map[string]chan struct{}),
+		ttsWarm:             make(chan struct{}, 2),
 	}
 	s.startCacheCleanup()
 	return s

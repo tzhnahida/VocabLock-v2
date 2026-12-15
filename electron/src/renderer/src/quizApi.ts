@@ -10,6 +10,9 @@ export type Question = {
   subject_word?: string
   subject_reading?: string
   subject_meaning?: string
+  form_label?: string
+  planned_questions?: number
+  reviewed?: number
   immersive?: boolean
   meaning_target?: string
 }
@@ -35,6 +38,7 @@ export type SessionStart = {
   new_grammar?: number
   review_words?: number
   review_grammar?: number
+  review_variants?: number
   planned_questions?: number
   reviewed?: number
   daily_target?: number
@@ -83,6 +87,17 @@ export type StudyCard = {
   meaning_target?: string
 }
 
+export type VariantForm = { id: number; key: string; label: string; form: string; reading: string }
+
+export type VariantCard = {
+  word_id: number
+  word: string
+  reading: string
+  meaning: string
+  pos: string
+  forms: VariantForm[]
+}
+
 export type GrammarCard = { id: number; title: string; explanation: string; example: string; detail: string }
 
 export function evictTTS(text: string): Promise<{ evicted: boolean }> {
@@ -105,10 +120,21 @@ export function saveSessionProgress(studyIndex: number, studyDone: boolean): Pro
   })
 }
 
-export function loadStudyCards(language: string, count = 50): Promise<{ cards: StudyCard[]; grammar: GrammarCard[] }> {
-  return call<{ cards: StudyCard[]; grammar?: GrammarCard[] }>(
+export function loadStudyCards(
+  language: string,
+  count = 50
+): Promise<{ cards: StudyCard[]; variants: VariantCard[]; grammar: GrammarCard[] }> {
+  return call<{ cards: StudyCard[]; variants?: VariantCard[]; grammar?: GrammarCard[] }>(
     '/api/v1/quiz/study-cards?count=' + count + '&language=' + encodeURIComponent(language)
-  ).then((r) => ({ cards: r.cards ?? [], grammar: r.grammar ?? [] }))
+  ).then((r) => ({ cards: r.cards ?? [], variants: r.variants ?? [], grammar: r.grammar ?? [] }))
+}
+
+/** Records that the learner advanced a study card, which unlocks its quiz. */
+export function introduceStudy(input: { wordIds?: number[]; grammarIds?: number[] }): Promise<{ ok: boolean }> {
+  return call<{ ok: boolean }>('/api/v1/quiz/study-introduce', {
+    method: 'POST',
+    body: JSON.stringify({ word_ids: input.wordIds ?? [], grammar_ids: input.grammarIds ?? [] })
+  })
 }
 
 export type PlanSummary = {

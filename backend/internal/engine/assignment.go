@@ -48,6 +48,7 @@ type AssignmentError struct {
 var TimeWeights = map[string]int{
 	// Quiz types
 	"choice":         1,
+	"inflection":     1,
 	"fill":           1,
 	"pronounce":      1,
 	"spelling":       2,

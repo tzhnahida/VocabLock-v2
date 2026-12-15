@@ -21,6 +21,7 @@ const (
 	TypeReadSentence  QuestionType = "read_sentence"  // read a sentence aloud, scored by match
 	TypeDialogueWrite QuestionType = "dialogue_write" // answer a short prompt in writing
 	TypeDialogueSpeak QuestionType = "dialogue_speak" // answer a short prompt aloud (ASR + judge)
+	TypeInflection    QuestionType = "inflection"     // choose the derived form of a word (base form → te/ta/nai/...)
 )
 
 // promptTemplates maps language code → question type → prompt prefix.
@@ -36,6 +37,7 @@ var promptTemplates = map[string]map[string]string{
 		"read_sentence":  "朗读句子: ",
 		"dialogue_write": "用这个词造句回答: ",
 		"dialogue_speak": "用这个词口头回答: ",
+		"inflection":     "选择正确的词形: ",
 	},
 	"en": {
 		"choice":         "Select the correct meaning for: ",
@@ -47,6 +49,7 @@ var promptTemplates = map[string]map[string]string{
 		"read_sentence":  "Read the sentence aloud: ",
 		"dialogue_write": "Answer in writing with this word: ",
 		"dialogue_speak": "Answer aloud with this word: ",
+		"inflection":     "Choose the correct form: ",
 	},
 	"ko": {
 		"choice":         "올바른 뜻을 고르세요: ",
@@ -58,6 +61,7 @@ var promptTemplates = map[string]map[string]string{
 		"read_sentence":  "문장을 소리내어 읽으세요: ",
 		"dialogue_write": "이 단어로 문장을 써서 답하세요: ",
 		"dialogue_speak": "이 단어로 말로 답하세요: ",
+		"inflection":     "올바른 활용형을 고르세요: ",
 	},
 	"ja": {
 		"choice":         "正しい意味を選んでください: ",
@@ -69,6 +73,7 @@ var promptTemplates = map[string]map[string]string{
 		"read_sentence":  "文章を声に出して読んでください: ",
 		"dialogue_write": "この単語を使って文で答えてください: ",
 		"dialogue_speak": "この単語を使って声で答えてください: ",
+		"inflection":     "正しい活用形を選んでください: ",
 	},
 }
 
@@ -98,6 +103,14 @@ type Question struct {
 	Prompt      string       `json:"prompt"`
 	Options     []string     `json:"options,omitempty"`
 	Answer      string       `json:"-"` // not sent to client
+
+	// Variant questions are keyed by word_variants.id, not words.id. These
+	// fields carry the base word so the client can show it above the options
+	// without a second lookup; they are never the answer itself.
+	SubjectWord    string `json:"subject_word,omitempty"`
+	SubjectReading string `json:"subject_reading,omitempty"`
+	SubjectMeaning string `json:"subject_meaning,omitempty"`
+	FormLabel      string `json:"form_label,omitempty"`
 }
 
 // GenerateChoice creates a multiple-choice question given a word and distractors.
@@ -264,6 +277,12 @@ func maskWord(s string) string {
 		}
 	}
 	return strings.TrimSpace(string(masked))
+}
+
+// QuestionID returns the deterministic ID used for a subject and question type.
+// Cache consumers can use it to look up work generated ahead of serving.
+func QuestionID(subjectType string, qtype QuestionType, subjectID int64) string {
+	return genID(subjectType, string(qtype), subjectID)
 }
 
 func genID(subjectType string, qtype string, subjectID int64) string {

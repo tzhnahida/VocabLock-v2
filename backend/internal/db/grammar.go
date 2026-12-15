@@ -21,6 +21,7 @@ type grammarScanner struct {
 	Repetitions    int
 	NextReviewAt   sql.NullString
 	LastReviewAt   sql.NullString
+	IntroducedAt   sql.NullString
 	TotalAttempts  int
 	TotalCorrect   int
 	CreatedAt      string
@@ -42,6 +43,7 @@ func (s *grammarScanner) toGrammar() *GrammarPoint {
 		Repetitions:    s.Repetitions,
 		NextReviewAt:   NullTime(s.NextReviewAt),
 		LastReviewAt:   NullTime(s.LastReviewAt),
+		IntroducedAt:   NullTime(s.IntroducedAt),
 		TotalAttempts:  s.TotalAttempts,
 		TotalCorrect:   s.TotalCorrect,
 		CreatedAt:      TimeStr(s.CreatedAt),
@@ -49,14 +51,14 @@ func (s *grammarScanner) toGrammar() *GrammarPoint {
 	}
 }
 
-const grammarColumns = `id, title, explanation, example, detail, language, source, status, easiness_factor, interval, repetitions, next_review_at, last_review_at, total_attempts, total_correct, created_at, updated_at`
+const grammarColumns = `id, title, explanation, example, detail, language, source, status, easiness_factor, interval, repetitions, next_review_at, last_review_at, introduced_at, total_attempts, total_correct, created_at, updated_at`
 
 func scanGrammarRow(row interface{ Scan(...interface{}) error }) (*GrammarPoint, error) {
 	var s grammarScanner
 	err := row.Scan(
 		&s.ID, &s.Title, &s.Explanation, &s.Example, &s.Detail, &s.Language, &s.Source, &s.Status,
 		&s.EasinessFactor, &s.Interval, &s.Repetitions,
-		&s.NextReviewAt, &s.LastReviewAt,
+		&s.NextReviewAt, &s.LastReviewAt, &s.IntroducedAt,
 		&s.TotalAttempts, &s.TotalCorrect, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
@@ -139,16 +141,22 @@ func (d *Database) UpdateGrammarPoint(g *GrammarPoint) error {
 		lastRev.Valid = true
 	}
 
+	intro := sql.NullString{}
+	if g.IntroducedAt != nil {
+		intro.String = g.IntroducedAt.Format("2006-01-02 15:04:05")
+		intro.Valid = true
+	}
+
 	_, err := d.DB.Exec(`
 		UPDATE grammar_points SET title=?, explanation=?, example=?, detail=?,
 		       easiness_factor=?, interval=?, repetitions=?,
-		       next_review_at=?, last_review_at=?,
+		       next_review_at=?, last_review_at=?, introduced_at=?,
 		       total_attempts=?, total_correct=?,
 		       updated_at=datetime('now','localtime')
 		WHERE id=?
 	`, g.Title, g.Explanation, g.Example, g.Detail,
 		g.EasinessFactor, g.Interval, g.Repetitions,
-		nextRev, lastRev,
+		nextRev, lastRev, intro,
 		g.TotalAttempts, g.TotalCorrect, g.ID)
 	if err != nil {
 		return fmt.Errorf("update grammar point: %w", err)
@@ -183,6 +191,7 @@ func (d *Database) GetReviewGrammarPoints(language string, limit int) ([]*Gramma
 		FROM grammar_points
 		WHERE language = ? AND status = 'active'
 		  AND (next_review_at IS NULL OR next_review_at <= ?)
+		  AND (introduced_at IS NOT NULL OR repetitions > 0 OR last_review_at IS NOT NULL)
 		ORDER BY next_review_at ASC NULLS FIRST
 		LIMIT ?
 	`, language, clock.TodayTS(), limit)
@@ -200,4 +209,47 @@ func (d *Database) GetReviewGrammarPoints(language string, limit int) ([]*Gramma
 		points = append(points, g)
 	}
 	return points, nil
+}
+
+// GetStudyGrammarPoints returns grammar that has never been introduced to the
+// learner. The daily preview teaches these before the quiz can ask them.
+func (d *Database) GetStudyGrammarPoints(language string, limit int) ([]*GrammarPoint, error) {
+	rows, err := d.DB.Query(`
+		SELECT `+grammarColumns+`
+		FROM grammar_points
+		WHERE language = ? AND status = 'active'
+		  AND introduced_at IS NULL AND repetitions = 0
+		ORDER BY created_at ASC
+		LIMIT ?
+	`, language, limit)
+	if err != nil {
+		return nil, fmt.Errorf("get study grammar points: %w", err)
+	}
+	defer rows.Close()
+
+	var points []*GrammarPoint
+	for rows.Next() {
+		g, err := scanGrammarRow(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan study grammar point: %w", err)
+		}
+		points = append(points, g)
+	}
+	return points, nil
+}
+
+// MarkGrammarIntroduced records that a grammar point was shown in the study
+// phase. Only rows still unmarked are touched, so replaying a card is safe.
+// Clearing next_review_at makes a freshly taught point testable in the same
+// session instead of waiting for tomorrow's scheduled date.
+func (d *Database) MarkGrammarIntroduced(ids []int64, at string) error {
+	for _, id := range ids {
+		if id <= 0 {
+			continue
+		}
+		if _, err := d.DB.Exec(`UPDATE grammar_points SET introduced_at = ?, next_review_at = NULL WHERE id = ? AND introduced_at IS NULL`, at, id); err != nil {
+			return fmt.Errorf("mark grammar introduced: %w", err)
+		}
+	}
+	return nil
 }

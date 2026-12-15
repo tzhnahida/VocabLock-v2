@@ -87,8 +87,31 @@ type GrammarPoint struct {
 	Repetitions    int        `json:"repetitions"`
 	NextReviewAt   *time.Time `json:"next_review_at"`
 	LastReviewAt   *time.Time `json:"last_review_at"`
+	IntroducedAt   *time.Time `json:"introduced_at"`
 	TotalAttempts  int        `json:"total_attempts"`
 	TotalCorrect   int        `json:"total_correct"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// WordVariant is one derived form of a word with its own SM-2 schedule.
+// The dictionary form and the te-form are learned separately: a learner who
+// recognizes 食べる cannot necessarily produce 食べて yet.
+type WordVariant struct {
+	ID             int64      `json:"id"`
+	WordID         int64      `json:"word_id"`
+	Language       string     `json:"language"`
+	FormKey        string     `json:"form_key"`
+	Form           string     `json:"form"`
+	Reading        string     `json:"reading"`
+	EasinessFactor float64    `json:"easiness_factor"`
+	Interval       int        `json:"interval"`
+	Repetitions    int        `json:"repetitions"`
+	NextReviewAt   *time.Time `json:"next_review_at"`
+	LastReviewAt   *time.Time `json:"last_review_at"`
+	TotalAttempts  int        `json:"total_attempts"`
+	TotalCorrect   int        `json:"total_correct"`
+	IntroducedAt   *time.Time `json:"introduced_at"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 }

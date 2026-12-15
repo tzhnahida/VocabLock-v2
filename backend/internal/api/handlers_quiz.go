@@ -111,6 +111,16 @@ func (s *Server) servableTypes(lang string, available []engine.QuestionType) []e
 			}
 		}
 	}
+	// Inflection is only servable after a study card has introduced at least
+	// one derived form. Before that, a quota for it would be stranded.
+	if n, err := s.DB.CountIntroducedVariants(lang); err == nil && n > 0 {
+		for _, t := range available {
+			if t == engine.TypeInflection && !seen[t] {
+				seen[t] = true
+				out = append(out, t)
+			}
+		}
+	}
 	if len(out) == 0 {
 		return available
 	}
@@ -138,8 +148,12 @@ func (s *Server) handleQuizProgress(w http.ResponseWriter, r *http.Request) {
 	effectiveTarget := s.Config.App.DailyTarget
 	dueReviews := 0
 	if nw, ng, rw, rg, err := s.DB.SessionCounts(lang); err == nil {
-		dueReviews = rw + rg
-		available := nw + ng + rw + rg
+		rv := 0
+		if n, err := s.DB.CountDueVariants(lang); err == nil {
+			rv = n
+		}
+		dueReviews = rw + rg + rv
+		available := nw + ng + rw + rg + rv
 		if reviewed > 0 && available == 0 {
 			effectiveTarget = reviewed
 		} else if available > 0 && reviewed+available < effectiveTarget {
@@ -187,6 +201,8 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 	}
 
 	lang := s.Config.App.ActiveLang
+	// A fresh session must not reuse questions generated for yesterday's plan.
+	s.resetPrefetchedQuestions()
 	// Fix the session size BEFORE any study card or question is served.
 	s.ensureSessionPlan(lang)
 	s.restoreSessionProgress(lang)
@@ -194,6 +210,12 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		writeError(w, 500, "session counts: "+err.Error())
 		return
+	}
+	rv := 0
+	if n, err := s.DB.CountDueVariants(lang); err != nil {
+		log.Warn("quiz", "count due variants: %v", err)
+	} else {
+		rv = n
 	}
 
 	// If bootstrap hasn't finished, block — show preparing
@@ -211,7 +233,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 	// If a session was already completed today, allow re-entry with whatever
 	// review items are still due — just don't trigger new AI expansion.
 	if s.sessionBudget.isSessionDone() {
-		totalAvailable := nw + ng + rw + rg
+		totalAvailable := nw + ng + rw + rg + rv
 		if totalAvailable == 0 {
 			reviewed, _ := s.DB.GetUniqueSubjectsReviewed(lang)
 			writeJSON(w, map[string]interface{}{
@@ -219,6 +241,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 				"new_grammar":       0,
 				"review_words":      0,
 				"review_grammar":    0,
+				"review_variants":   0,
 				"daily_completed":   true,
 				"reviewed":          reviewed,
 				"planned_questions": s.plannedTarget(reviewed),
@@ -233,6 +256,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 			"new_grammar":       ng,
 			"review_words":      rw,
 			"review_grammar":    rg,
+			"review_variants":   rv,
 			"daily_completed":   false,
 			"reviewed":          reviewed,
 			"planned_questions": s.plannedTarget(reviewed),
@@ -255,6 +279,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 			"new_grammar":       0,
 			"review_words":      0,
 			"review_grammar":    0,
+			"review_variants":   0,
 			"daily_completed":   true,
 			"reviewed":          reviewed,
 			"planned_questions": s.plannedTarget(reviewed),
@@ -262,7 +287,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	totalAvailable := nw + ng + rw + rg
+	totalAvailable := nw + ng + rw + rg + rv
 
 	// Fill the gap between the configured daily target and what is actually
 	// available. Without this, a 15-question target over a 12-word pool ends at
@@ -282,7 +307,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 			}()
 		}
 		writeJSON(w, map[string]interface{}{
-			"new_words": nw, "new_grammar": ng, "review_words": rw, "review_grammar": rg,
+			"new_words": nw, "new_grammar": ng, "review_words": rw, "review_grammar": rg, "review_variants": rv,
 			"preparing": true, "shortage": need,
 		})
 		return
@@ -305,11 +330,12 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 	if expanding {
 		log.Debug("session", "BLOCK: expansion running")
 		writeJSON(w, map[string]interface{}{
-			"new_words":      0,
-			"new_grammar":    0,
-			"review_words":   0,
-			"review_grammar": 0,
-			"preparing":      true,
+			"new_words":       0,
+			"new_grammar":     0,
+			"review_words":    0,
+			"review_grammar":  0,
+			"review_variants": rv,
+			"preparing":       true,
 		})
 		return
 	}
@@ -334,7 +360,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 		s.sessionBudget.capPlan(reviewed)
 		s.exitNativeLock()
 		writeJSON(w, map[string]interface{}{
-			"new_words": 0, "new_grammar": 0, "review_words": 0, "review_grammar": 0,
+			"new_words": 0, "new_grammar": 0, "review_words": 0, "review_grammar": 0, "review_variants": 0,
 			"daily_completed": true, "reviewed": reviewed,
 			"planned_questions": s.plannedTarget(reviewed),
 		})
@@ -358,22 +384,24 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 			}
 			log.Debug("session", "return preparing=true (empty vault, AI filling)")
 			writeJSON(w, map[string]interface{}{
-				"new_words":      0,
-				"new_grammar":    0,
-				"review_words":   0,
-				"review_grammar": 0,
-				"preparing":      true,
+				"new_words":       0,
+				"new_grammar":     0,
+				"review_words":    0,
+				"review_grammar":  0,
+				"review_variants": 0,
+				"preparing":       true,
 			})
 			return
 		}
 		// Nothing to learn and no way to make more: honest empty state.
 		log.Debug("session", "EMPTY vault (no items, no AI) — user needs to import words")
 		writeJSON(w, map[string]interface{}{
-			"new_words":      0,
-			"new_grammar":    0,
-			"review_words":   0,
-			"review_grammar": 0,
-			"empty":          true,
+			"new_words":       0,
+			"new_grammar":     0,
+			"review_words":    0,
+			"review_grammar":  0,
+			"review_variants": 0,
+			"empty":           true,
 		})
 		return
 	}
@@ -410,6 +438,7 @@ func (s *Server) handleQuizSessionStart(w http.ResponseWriter, r *http.Request) 
 		"new_grammar":       ng,
 		"review_words":      rw,
 		"review_grammar":    rg,
+		"review_variants":   rv,
 		"daily_remaining":   dailyRem,
 		"daily_target":      s.Config.App.DailyTarget,
 		"planned_questions": s.plannedTarget(reviewed),
@@ -426,6 +455,11 @@ func typesForWord(word *db.Word, available []engine.QuestionType) []engine.Quest
 	for _, t := range available {
 		// Grammar is scheduled from grammar_points, never invented around a word.
 		if t == engine.TypeGrammar {
+			continue
+		}
+		// Inflection needs rows produced by a study card for this word. The
+		// caller appends it only when GetQuizVariants returned some.
+		if t == engine.TypeInflection {
 			continue
 		}
 		switch t {
@@ -447,6 +481,22 @@ func typesForWord(word *db.Word, available []engine.QuestionType) []engine.Quest
 	}
 	if len(out) == 0 {
 		out = append(out, engine.TypeChoice)
+	}
+	return out
+}
+
+// typesForQuizWord adds inflection only once the word's forms were introduced
+// by a study card (or reviewed). The card gate already requires a learned base
+// word, so no separate repetition threshold is needed here.
+func typesForQuizWord(word *db.Word, available []engine.QuestionType, hasVariants bool) []engine.QuestionType {
+	out := typesForWord(word, available)
+	if !hasVariants {
+		return out
+	}
+	for _, t := range available {
+		if t == engine.TypeInflection {
+			return append(out, engine.TypeInflection)
+		}
 	}
 	return out
 }
@@ -482,7 +532,10 @@ func (s *Server) shouldExtendToTarget(lang string, reviewed int) bool {
 	}
 	words, err := s.DB.GetReviewWords(lang, 1)
 	if err != nil || len(words) == 0 {
-		return false
+		variants, vErr := s.DB.CountDueVariants(lang)
+		if vErr != nil || variants == 0 {
+			return false
+		}
 	}
 	s.sessionBudget.setForceContinue(true)
 	log.Debug("quiz", "plan exhausted at %d/%d, but due words remain; extending", reviewed, s.Config.App.DailyTarget)
@@ -504,15 +557,27 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 	s.ensureSessionPlan(lang)
 	s.restoreSessionProgress(lang)
 	// Resume the exact question that was open before a restart.
-	if raw, wordID, _ := s.DB.LoadPendingQuestion(clock.Today(), lang); raw != "" {
+	if raw, expected, wordID, _ := s.DB.LoadPendingQuestion(clock.Today(), lang); raw != "" {
 		var pending engine.Question
 		if json.Unmarshal([]byte(raw), &pending) == nil {
+			// The pending JSON deliberately omits the answer. Restore it from
+			// the saved expected_answer so submit can still judge this question
+			// after an app restart.
+			pending.Answer = expected
 			var word *db.Word
 			if pending.SubjectType == "word" {
 				word, _ = s.DB.GetWord(pending.SubjectID)
+			} else if pending.SubjectType == "variant" {
+				if variant, _ := s.DB.GetWordVariant(pending.SubjectID); variant != nil {
+					word, _ = s.DB.GetWord(variant.WordID)
+				}
 			}
-			s.cacheQuestion(&pending)
+			if pending.Answer != "" {
+				s.cacheQuestion(&pending)
+			}
 			payload := questionPayload(&pending, word)
+			pendingReviewed, _ := s.DB.GetUniqueSubjectsReviewed(lang)
+			s.addSessionTarget(payload, pendingReviewed)
 			if word != nil && word.Repetitions >= 4 && word.Interval > 14 {
 				if target := s.ensureTargetMeaning(r.Context(), word, lang); target != "" {
 					payload["immersive"] = true
@@ -591,8 +656,43 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "get review words: "+err.Error())
 		return
 	}
-	// Serve the words that were just previewed as study cards first, in order.
-	if queue := s.studyQueueSnapshot(); len(queue) > 0 {
+	// A taught word form has its own SM-2 row and may be due while its base
+	// word is not. Pull those base words in so the form itself can be asked.
+	dueVariants, err := s.DB.GetDueVariants(lang, 20)
+	if err != nil {
+		writeError(w, 500, "get due variants: "+err.Error())
+		return
+	}
+	variantRank := make(map[int64]int)
+	for _, v := range dueVariants {
+		if _, seen := variantRank[v.WordID]; !seen {
+			variantRank[v.WordID] = len(variantRank)
+		}
+	}
+	if len(variantRank) > 0 {
+		existing := make(map[int64]bool, len(words))
+		for _, w := range words {
+			existing[w.ID] = true
+		}
+		var missing []int64
+		for wordID := range variantRank {
+			if !existing[wordID] {
+				missing = append(missing, wordID)
+			}
+		}
+		if len(missing) > 0 {
+			extra, err := s.DB.GetWordsByIDs(missing)
+			if err != nil {
+				writeError(w, 500, "get variant words: "+err.Error())
+				return
+			}
+			words = append(words, extra...)
+		}
+	}
+	// Serve the words that were just previewed as study cards first, in order;
+	// then due-form base words, then the rest of the due reviews.
+	queue := s.studyQueueSnapshot()
+	if len(queue) > 0 || len(variantRank) > 0 {
 		rank := make(map[int64]int, len(queue))
 		for i, id := range queue {
 			rank[id] = i
@@ -605,6 +705,14 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 			}
 			if iok && jok {
 				return ri < rj
+			}
+			vi, vok := variantRank[words[i].ID]
+			vj, vjok := variantRank[words[j].ID]
+			if vok != vjok {
+				return vok
+			}
+			if vok && vjok {
+				return vi < vj
 			}
 			return false
 		})
@@ -686,11 +794,25 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 			info := wordToInfo(word)
 			distractors := s.buildDistractors(word, words[wi:], lang)
 
+			quizVariants, _ := s.DB.GetQuizVariants(word.ID)
+			wordTypes := typesForQuizWord(word, stageTypes, len(quizVariants) > 0)
 			qType := engine.SelectQuestionTypeWithWeights(
 				word.NextReviewAt, word.EasinessFactor, word.Interval, word.Repetitions,
-				typesForWord(word, stageTypes), s.AI() != nil, s.HasPronounce(), s.HasASR(),
+				wordTypes, s.AI() != nil, s.HasPronounce(), s.HasASR(),
 				s.sessionBudget.getTypeWeights(),
 			)
+			// A word whose forms were just introduced should actually be asked
+			// in its form, not skipped for another recognition question. The
+			// plan quota still caps how many form questions today can carry.
+			if len(quizVariants) > 0 {
+				for _, t := range wordTypes {
+					if t == engine.TypeInflection &&
+						s.sessionBudget.allowType(string(t), s.Config.App.SessionTimeBudget, s.Config.App.MaxSlowTypeRatio) {
+						qType = t
+						break
+					}
+				}
+			}
 
 			if !s.sessionBudget.allowType(string(qType), s.Config.App.SessionTimeBudget, s.Config.App.MaxSlowTypeRatio) {
 				// Prefer a cheaper type that still has quota, then any type
@@ -704,7 +826,7 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if chosen == "" {
-					for _, t := range typesForWord(word, stageTypes) {
+					for _, t := range wordTypes {
 						if s.sessionBudget.typeAvailable(string(t)) {
 							chosen = t
 							break
@@ -719,7 +841,7 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 					// length is the contract: while it is not used up, serve the
 					// cheapest type the word can actually answer.
 					if served, planned := s.sessionBudget.servedCount(), s.sessionBudget.plannedQuestions(); planned > 0 && served < planned {
-						for _, t := range typesForWord(word, stageTypes) {
+						for _, t := range wordTypes {
 							if chosen == "" || engine.TimeWeights[string(t)] < engine.TimeWeights[string(chosen)] {
 								chosen = t
 							}
@@ -779,9 +901,31 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 				}
 			case engine.TypeMeaning:
 				q = engine.GenerateMeaning(info, explLang)
+			case engine.TypeInflection:
+				if len(quizVariants) == 0 {
+					q = engine.GenerateChoice(info, distractors, explLang)
+					break
+				}
+				target := quizVariants[0]
+				taught, _ := s.DB.GetIntroducedVariants(word.ID)
+				others := make([]engine.Inflection, 0, len(taught))
+				for _, v := range taught {
+					if v.ID == target.ID {
+						continue
+					}
+					others = append(others, engine.Inflection{Key: v.FormKey, Form: v.Form, Reading: v.Reading})
+				}
+				q = engine.GenerateInflection(info,
+					engine.Inflection{Key: target.FormKey, Form: target.Form, Reading: target.Reading},
+					target.ID, others, explLang)
 			case engine.TypeReadWord:
 				q = engine.GenerateReadWord(info, explLang)
 			case engine.TypeReadSentence:
+				if pq := s.takePrefetchedQuestion("word", qType, word.ID); pq != nil {
+					q = pq
+					s.cacheQuestion(q)
+					break
+				}
 				q, err = s.aiGenerateQuestion(r.Context(), info, qType)
 				if err != nil {
 					q = engine.GenerateChoice(info, distractors, explLang)
@@ -789,6 +933,11 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 					s.cacheQuestion(q)
 				}
 			case engine.TypeListening, engine.TypeReadingComp, engine.TypeGrammar, engine.TypeDialogueWrite, engine.TypeDialogueSpeak:
+				if pq := s.takePrefetchedQuestion("word", qType, word.ID); pq != nil {
+					q = pq
+					s.cacheQuestion(q)
+					break
+				}
 				q, err = s.aiGenerateQuestion(r.Context(), info, qType)
 				if err != nil {
 					q = engine.GenerateChoice(info, distractors, explLang)
@@ -802,20 +951,39 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 			gp := grammarPoints[gi]
 			gi++
 
-			q, err = s.aiGenerateGrammarQuestion(r.Context(), gp)
-			if err != nil {
-				continue
+			if pq := s.takePrefetchedQuestion("grammar", engine.TypeGrammar, gp.ID); pq != nil {
+				q = pq
+				s.cacheQuestion(q)
+			} else {
+				q, err = s.aiGenerateGrammarQuestion(r.Context(), gp)
+				if err != nil {
+					continue
+				}
+				s.cacheQuestion(q)
 			}
-			s.cacheQuestion(q)
 			s.sessionBudget.recordType(string(engine.TypeGrammar))
 		}
 	}
 
 	if raw, err := json.Marshal(q); err == nil {
-		wordID := q.SubjectID
-		_ = s.DB.SavePendingQuestion(clock.Today(), lang, string(raw), wordID)
+		// pending_question.word_id is the base word when one exists. A form
+		// question's SubjectID is a variant id, which is not a word id.
+		wordID := int64(0)
+		switch q.SubjectType {
+		case "word":
+			wordID = q.SubjectID
+		case "variant":
+			if v, _ := s.DB.GetWordVariant(q.SubjectID); v != nil {
+				wordID = v.WordID
+			}
+		}
+		_ = s.DB.SavePendingQuestion(clock.Today(), lang, string(raw), q.Answer, wordID)
 	}
 	payload := questionPayload(q, currentWord)
+	// The plan can be re-sized after settings change or new material is
+	// introduced; the client must show the live target, not the one from the
+	// session's first response.
+	s.addSessionTarget(payload, reviewed)
 	// Per-word immersion: once a word is mature, its explanation can be shown
 	// in the target language first, with the Chinese meaning behind a reveal.
 	if currentWord != nil && currentWord.Repetitions >= 4 && currentWord.Interval > 14 {
@@ -825,6 +993,17 @@ func (s *Server) handleQuizNext(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, payload)
+}
+
+// addSessionTarget attaches the live session target so counts stay consistent
+// when the plan is recomputed mid-session.
+func (s *Server) addSessionTarget(payload map[string]interface{}, reviewed int) {
+	if reviewed >= 0 {
+		payload["reviewed"] = reviewed
+	}
+	if planned := s.sessionBudget.plannedQuestions(); planned > 0 {
+		payload["planned_questions"] = planned
+	}
 }
 
 // questionPayload builds the client view of a question. Word data is attached
@@ -856,6 +1035,13 @@ func questionPayload(q *engine.Question, word *db.Word) map[string]interface{} {
 		if !hideMeaning {
 			resp["subject_meaning"] = displayMeaning(word)
 		}
+	}
+	if q.SubjectType == "variant" {
+		// The base word is the cue; the target form is deliberately not echoed.
+		resp["subject_word"] = q.SubjectWord
+		resp["subject_reading"] = q.SubjectReading
+		resp["subject_meaning"] = q.SubjectMeaning
+		resp["form_label"] = q.FormLabel
 	}
 	return resp
 }
@@ -949,11 +1135,27 @@ func (s *Server) handleQuizSubmit(w http.ResponseWriter, r *http.Request) {
 	var (
 		expected   []string
 		word       *db.Word
+		variant    *db.WordVariant
 		grammar    *db.GrammarPoint
 		aiCallback func(user, expected string) (*judge.Result, error)
 	)
 
 	switch req.SubjectType {
+	case "variant":
+		var err error
+		variant, err = s.DB.GetWordVariant(req.SubjectID)
+		if err != nil {
+			writeError(w, 500, "get word variant: "+err.Error())
+			return
+		}
+		if variant == nil {
+			writeError(w, 404, "word variant not found")
+			return
+		}
+		if primaryExpected == "" {
+			primaryExpected = variant.Form
+		}
+		expected = []string{primaryExpected}
 	case "grammar":
 		var err error
 		grammar, err = s.DB.GetGrammarPoint(req.SubjectID)
@@ -1020,6 +1222,26 @@ func (s *Server) handleQuizSubmit(w http.ResponseWriter, r *http.Request) {
 	now := clock.Now()
 
 	switch req.SubjectType {
+	case "variant":
+		sm2 := engine.SM2(variant.EasinessFactor, variant.Interval, variant.Repetitions, quality, now, s.Config.App.Sm2MaxIntervalDays)
+		if sm2 != nil {
+			variant.EasinessFactor = sm2.EasinessFactor
+			variant.Interval = sm2.Interval
+			variant.Repetitions = sm2.Repetitions
+			variant.NextReviewAt = &sm2.NextReviewAt
+		}
+		variant.LastReviewAt = &now
+		variant.TotalAttempts++
+		if result.Correct {
+			variant.TotalCorrect++
+		}
+		if variant.IntroducedAt == nil {
+			variant.IntroducedAt = &now
+		}
+		if err := s.DB.UpdateWordVariant(variant); err != nil {
+			writeError(w, 500, "update word variant: "+err.Error())
+			return
+		}
 	case "grammar":
 		// Grammar spacing: skip the 1-day interval, start at 6 days
 		gReps := grammar.Repetitions
@@ -1089,6 +1311,9 @@ func (s *Server) handleQuizSubmit(w http.ResponseWriter, r *http.Request) {
 	if req.SubjectType == "word" {
 		logEntry.WordID = req.SubjectID
 	}
+	if req.SubjectType == "variant" && variant != nil {
+		logEntry.WordID = variant.WordID
+	}
 	logID, _ := s.DB.InsertReviewLog(logEntry)
 
 	// Update daily stats for heatmap / streak. Time credit is fixed by type,
@@ -1102,6 +1327,8 @@ func (s *Server) handleQuizSubmit(w http.ResponseWriter, r *http.Request) {
 	var nextReviewAt *time.Time
 	if word != nil {
 		nextReviewAt = word.NextReviewAt
+	} else if variant != nil {
+		nextReviewAt = variant.NextReviewAt
 	} else if grammar != nil {
 		nextReviewAt = grammar.NextReviewAt
 	}
@@ -1566,7 +1793,7 @@ func questionRequiresCachedAnswer(qtype string) bool {
 // nothing, which read as "the click did not register".
 func optionQuestion(qtype string) bool {
 	switch engine.QuestionType(qtype) {
-	case engine.TypeChoice, engine.TypeListening, engine.TypeReadingComp, engine.TypeGrammar:
+	case engine.TypeChoice, engine.TypeListening, engine.TypeReadingComp, engine.TypeGrammar, engine.TypeInflection:
 		return true
 	}
 	return false
@@ -2076,7 +2303,8 @@ func (s *Server) planExpandParams(lang string) (count int, extraCtx string) {
 	if s.DB != nil {
 		newWords, newGrammar, reviewWords, reviewGrammar, err := s.DB.SessionCounts(lang)
 		if err == nil {
-			total := newWords + newGrammar + reviewWords + reviewGrammar
+			reviewVariants, _ := s.DB.CountDueVariants(lang)
+			total := newWords + newGrammar + reviewWords + reviewGrammar + reviewVariants
 			reviewed, _ := s.DB.GetUniqueSubjectsReviewed(lang)
 			gap = s.Config.App.DailyTarget - reviewed - total
 			if gap > 0 {

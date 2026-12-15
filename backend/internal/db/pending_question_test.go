@@ -20,15 +20,15 @@ func TestPendingQuestionAndLearnedCounts(t *testing.T) {
 		t.Fatalf("learned=%d mature=%d, want 1/1", learned, mature)
 	}
 
-	if err := d.SavePendingQuestion("2026-11-23", "ja", `{"id":"q1"}`, 1); err != nil {
+	if err := d.SavePendingQuestion("2026-11-23", "ja", `{"id":"q1"}`, "one", 1); err != nil {
 		t.Fatalf("save pending: %v", err)
 	}
-	q, wordID, err := d.LoadPendingQuestion("2026-11-23", "ja")
-	if err != nil || q == "" || wordID != 1 {
-		t.Fatalf("load pending q=%q id=%d err=%v", q, wordID, err)
+	q, expected, wordID, err := d.LoadPendingQuestion("2026-11-23", "ja")
+	if err != nil || q == "" || expected != "one" || wordID != 1 {
+		t.Fatalf("load pending q=%q expected=%q id=%d err=%v", q, expected, wordID, err)
 	}
 	d.ClearPendingQuestion("2026-11-23", "ja")
-	q, _, _ = d.LoadPendingQuestion("2026-11-23", "ja")
+	q, _, _, _ = d.LoadPendingQuestion("2026-11-23", "ja")
 	if q != "" {
 		t.Fatalf("pending not cleared: %q", q)
 	}

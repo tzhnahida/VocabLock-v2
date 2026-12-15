@@ -21,9 +21,9 @@ var tierTypes = map[int][]QuestionType{
 	// the blank or the spelling all go through a Japanese IME, which tests the
 	// input method rather than the memory. read_word is gated by ASR.
 	0: {TypeChoice, TypeReadWord},
-	1: {TypeChoice, TypeReadWord},
-	2: {TypeFill, TypePronounce, TypeMeaning, TypeSpelling, TypeReadWord, TypeDialogueWrite},
-	3: {TypePronounce, TypeMeaning, TypeSpelling, TypeReadWord, TypeListening, TypeGrammar, TypeReadSentence, TypeReadingComp, TypeDialogueWrite, TypeDialogueSpeak},
+	1: {TypeChoice, TypeReadWord, TypeInflection},
+	2: {TypeFill, TypePronounce, TypeMeaning, TypeSpelling, TypeReadWord, TypeDialogueWrite, TypeInflection},
+	3: {TypePronounce, TypeMeaning, TypeSpelling, TypeReadWord, TypeInflection, TypeListening, TypeGrammar, TypeReadSentence, TypeReadingComp, TypeDialogueWrite, TypeDialogueSpeak},
 }
 
 // SelectQuestionType picks the best question type for a word based on its SM-2 state.

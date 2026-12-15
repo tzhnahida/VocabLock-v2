@@ -6,6 +6,7 @@ import {
   completeSession,
   disputeAnswer,
   loadStudyCards,
+  introduceStudy,
   nextQuestion,
   recordStudyTime,
   startSession,
@@ -17,6 +18,7 @@ import {
   saveSessionProgress,
   type GrammarCard,
   type StudyCard,
+  type VariantCard,
   type SubmitResult
 } from '../quizApi'
 import { useRecorder } from '../audio/useRecorder'
@@ -68,6 +70,7 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
   const [answered, setAnswered] = useState(0)
   const [wrong, setWrong] = useState(0)
   const [studyCards, setStudyCards] = useState<StudyCard[]>([])
+  const [variantCards, setVariantCards] = useState<VariantCard[]>([])
   const [grammarCards, setGrammarCards] = useState<GrammarCard[]>([])
   const [intro, setIntro] = useState({ words: 0, questions: 0, minutes: 0 })
   const [retryTick, setRetryTick] = useState(0)
@@ -122,6 +125,16 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
       }
       setQuestion(q)
       setPhase('question')
+      // The backend can re-plan after a settings change or newly introduced
+      // material. Keep the visible target in sync so the rail never contradicts
+      // the server's idea of today's session.
+      if (q.planned_questions && q.planned_questions > 0) {
+        setSessionTarget(q.planned_questions)
+      }
+      if (typeof q.reviewed === 'number') {
+        const cap = q.planned_questions && q.planned_questions > 0 ? q.planned_questions : Number.MAX_SAFE_INTEGER
+        setAnswered((n) => Math.max(n, Math.min(q.reviewed ?? 0, cap)))
+      }
       if (!q.options?.length) setTimeout(() => inputRef.current?.focus(), 30)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -141,30 +154,39 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
     }
   }
 
-  const skipStudy = useCallback(() => {
-    const total = studyCards.length + grammarCards.length
-    void saveSessionProgress(total, true).catch(() => {})
-    void loadNext()
-  }, [studyCards.length, grammarCards.length, loadNext])
+  const studyTotal = studyCards.length + variantCards.length + grammarCards.length
 
-  const nextStudyCard = useCallback(() => {
-    const total = studyCards.length + grammarCards.length
-    // Grammar cards are read-only study material; only word cards require the
-    // read-aloud take first.
+  const skipStudy = useCallback(() => {
+    void saveSessionProgress(studyTotal, true).catch(() => {})
+    void loadNext()
+  }, [studyTotal, loadNext])
+
+  const nextStudyCard = useCallback(async () => {
+    // Only word cards require the read-aloud take; form and grammar cards are
+    // read-only study material.
     if (studyIdx < studyCards.length && !studyRead) return
     // Sentence audio is disposable: drop it once this card is finished.
     const wordCard = studyCards[studyIdx]
-    const grammarCard = grammarCards[studyIdx - studyCards.length]
+    const variantCard = variantCards[studyIdx - studyCards.length]
+    const grammarCard = grammarCards[studyIdx - studyCards.length - variantCards.length]
     if (wordCard?.example) void evictTTS(wordCard.example)
     if (grammarCard?.example) void evictTTS(grammarCard.example)
-    if (studyIdx + 1 < total) {
+    // Advancing a form/grammar card is the introduction event. Do it before
+    // asking for the next question so the server can schedule that material.
+    try {
+      if (variantCard) await introduceStudy({ wordIds: [variantCard.word_id] })
+      if (grammarCard) await introduceStudy({ grammarIds: [grammarCard.id] })
+    } catch {
+      /* Introduction is retried when the next card is advanced. */
+    }
+    if (studyIdx + 1 < studyTotal) {
       void saveSessionProgress(studyIdx + 1, false).catch(() => {})
       setStudyIdx(studyIdx + 1)
     } else {
-      void saveSessionProgress(total, true).catch(() => {})
+      void saveSessionProgress(studyTotal, true).catch(() => {})
       void loadNext()
     }
-  }, [studyRead, studyIdx, studyCards.length, grammarCards.length, loadNext])
+  }, [studyRead, studyIdx, studyCards, variantCards, grammarCards, studyTotal, loadNext])
 
   // Each study card requires one read-aloud; its duration is credited to the
   // session time budget on the server.
@@ -242,9 +264,10 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
           if (cancelled) return
           // A previously "done" study list can regain unlearned cards when new
           // words arrive. If any remain, show them instead of jumping to quiz.
-          const totalStudy = preview.cards.length + preview.grammar.length
-          if (preview.cards.length > 0 || preview.grammar.length > 0) {
+          const totalStudy = preview.cards.length + preview.variants.length + preview.grammar.length
+          if (preview.cards.length > 0 || preview.variants.length > 0 || preview.grammar.length > 0) {
             setStudyCards(preview.cards)
+            setVariantCards(preview.variants)
             setGrammarCards(preview.grammar)
             const startIdx = progress.study_done
               ? 0
@@ -258,9 +281,13 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
             // the size of the review pool: planned_questions is the plan cap,
             // and daily_target matches the same target when the plan is still
             // being built. Only the last resort falls back to the pool size.
-            const pool = (started.new_words ?? 0) + (started.review_words ?? 0) + (started.new_grammar ?? 0) + (started.review_grammar ?? 0)
+            const pool = (started.new_words ?? 0) + (started.review_words ?? 0) + (started.new_grammar ?? 0) + (started.review_grammar ?? 0) + (started.review_variants ?? 0)
             const questions = target > 0 ? target : pool
-            setIntro({ words: preview.cards.length, questions, minutes: Math.max(1, Math.round(questions * 0.75)) })
+            setIntro({
+              words: preview.cards.length,
+              questions,
+              minutes: Math.max(1, Math.round(questions * 0.75))
+            })
             setPhase('intro')
             return
           }
@@ -413,7 +440,7 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
   }, [phase, result, answer, loadNext])
 
   const effectiveTarget = sessionTarget > 0 ? sessionTarget : dash.dailyTarget
-  const completed = Math.max(answered, Math.min(dash.reviewedToday, effectiveTarget))
+  const completed = Math.min(effectiveTarget, Math.max(answered, Math.min(dash.reviewedToday, effectiveTarget)))
   const progress = effectiveTarget > 0 ? Math.min(1, completed / effectiveTarget) : 0
 
   function renderBody() {
@@ -486,11 +513,48 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
         </section>
       )
     }
-    if (phase === 'study' && studyCards.length + grammarCards.length > 0) {
-      const total = studyCards.length + grammarCards.length
+    if (phase === 'study' && studyCards.length + variantCards.length + grammarCards.length > 0) {
+      const total = studyCards.length + variantCards.length + grammarCards.length
       const card = studyCards[studyIdx]
-      const grammar = grammarCards[studyIdx - studyCards.length]
+      const variant = variantCards[studyIdx - studyCards.length]
+      const grammar = grammarCards[studyIdx - studyCards.length - variantCards.length]
       const last = studyIdx >= total - 1
+      if (variant) {
+        return (
+          <section className="card qcard studycard">
+            <div className="qhead">
+              <span className="tag">{typeName('inflection', lang)}</span>
+              <span className="hint">{studyIdx + 1} / {total}</span>
+            </div>
+            <div className="studyword">{variant.word}</div>
+            <div className="studyre">{variant.reading}</div>
+            <div className="studymeaning">{variant.meaning}</div>
+            <div className="studyfield">
+              <b>{variant.pos}</b>
+              <span>{copy.studyFormHint}</span>
+            </div>
+            <div className="variantforms">
+              {variant.forms.map((f) => (
+                <div className="studyfield" key={f.id}>
+                  <b>{f.label}</b>
+                  <span>
+                    {f.form}
+                    {f.reading && f.reading !== f.form ? '（' + f.reading + '）' : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="qfoot">
+              <button className="skipbtn" onClick={skipStudy}>
+                {copy.studySkip}
+              </button>
+              <button className="btn" onClick={nextStudyCard}>
+                {last ? copy.studyStart : copy.studyNext}
+              </button>
+            </div>
+          </section>
+        )
+      }
       if (grammar) {
         return (
           <section className="card qcard studycard">
@@ -632,7 +696,7 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
             </button>
             <button className="btn" onClick={nextStudyCard} disabled={!studyRead} title={!studyRead ? copy.studyNeedRead : undefined}>
               {last ? copy.studyStart : copy.studyNext}
-                </button>
+            </button>
           </div>
         </section>
       )
@@ -784,7 +848,13 @@ export default function Quiz({ dash, lang, onExit, onAnswered }: Props) {
             <span className="ic">{result.correct ? '✓' : '×'}</span>
             <div>
               <div className="l1">
-                {result.correct ? dyn[lang].correct : (result.feedback || typeName(question.type, lang))}
+                {result.correct
+                  ? dyn[lang].correct
+                  : result.source === 'cache_miss'
+                    ? copy.questionExpired
+                    : result.source === 'ai' && result.feedback
+                      ? result.feedback
+                      : copy.wrongBanner}
                 {typeof result.score === 'number' && result.score > 0 ? ` · ${Math.round(result.score * 100)}%` : ''}
                 {result.next_review_at ? ` · ${dyn[lang].nextIn(result.next_review_at.slice(0, 10))}` : ''}
               </div>
